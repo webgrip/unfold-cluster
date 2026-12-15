@@ -9,8 +9,8 @@ The API server enforces the cluster's admission rules in-process as native `Vali
 | `pinned-approved-images` | an image without `@sha256:` or outside the approved registry prefixes, in containers, init and ephemeral containers and image volumes | every namespace but `kube-system`, `flux-system` | Deny |
 | `pod-security-restricted` | the PodSecurity `restricted` profile, checked separately: root, privilege escalation, capabilities beyond dropping ALL (plus `NET_BIND_SERVICE`), unconfined seccomp, other volume types, `procMount`, unsafe sysctls, unconfined AppArmor, SELinux user or role | every namespace but `kube-system` | Deny |
 | `host-access` | privileged containers, `hostNetwork`, `hostPID`, `hostIPC`, `hostPath`, `hostPort`, Windows host processes | every namespace but `kube-system` | Deny |
-| `sandbox-annotations` | pod annotations under `io.katacontainers.` or `dev.gvisor.` | every namespace | Deny, since the metal node brought Kata ([ADR 0002](../adr/0002-ci-under-gvisor-on-the-metal-node.md)) |
-| `sandboxed-workloads` | a sandboxed pod on the wrong RuntimeClass or with its service-account token mounted, or an unknown isolation class | pods labelled, or in a namespace labelled, `ploeg.webgrip.dev/isolation-class`, and the `ci` namespace | Deny |
+| `sandbox-annotations` | pod annotations under `io.katacontainers.` or `dev.gvisor.`, except `io.katacontainers.snapshot-name` on a `kata-sr` pod in `kata-sr-test` | every namespace | Deny, since the metal node brought Kata ([ADR 0002](../adr/0002-ci-under-gvisor-on-the-metal-node.md)) |
+| `sandboxed-workloads` | a sandboxed pod on the wrong RuntimeClass or with its service-account token mounted, an unknown isolation class, or `kata-sr` outside `kata-sr-test` | pods labelled, or in a namespace labelled, `ploeg.webgrip.dev/isolation-class`, the `ci` and `kata-sr-test` namespaces, and every pod naming `kata-sr` | Deny |
 | `immutable-image-references` | an image without a digest, or one naming the `latest` tag | every namespace, `kube-system` included | Deny |
 | `resource-limits` | a container without cpu and memory requests, a memory limit or an ephemeral-storage limit, an `emptyDir` without `sizeLimit` | every namespace but `kube-system` | Deny |
 | `service-exposure` | Services of type `NodePort`, `LoadBalancer` or `ExternalName`, and `externalIPs` | every namespace | Deny |
@@ -36,7 +36,7 @@ The policies match Pods and the pod templates in Deployments, StatefulSets, Daem
 | `hardened` | `gvisor` |
 | `isolated` | `kata` |
 
-The `ci` namespace requires `gvisor` whatever its pods claim. Every sandboxed pod, `standard` included, sets `automountServiceAccountToken: false`. A new class, such as `confidential`, is added to the policy's `runtimeClassByIsolationClass` map together with its fixtures; until then it is refused as unknown.
+The `ci` namespace requires `gvisor` whatever its pods claim, and `kata-sr-test` requires `kata-sr`. `kata-sr`, the snapshot/restore test handler, is confined to `kata-sr-test` (`namespacesByConfinedRuntimeClass`): no other namespace may name it, and an `isolated` or `hardened` pod still needs `kata` or `gvisor`, so no Run moves onto it ([kata-sr test](kata-sr-test.md)). Every sandboxed pod, `standard` included, sets `automountServiceAccountToken: false`. A new class, such as `confidential`, is added to the policy's `runtimeClassByIsolationClass` map together with its fixtures; until then it is refused as unknown.
 
 ## Granted exceptions
 
@@ -53,6 +53,7 @@ Every exception is written into the policy that grants it, names one workload or
 | `pod-security-floor` | namespace `ci` | PodSecurity `enforce: baseline` | rootless BuildKit, as above; `pod-security-restricted` holds every other container in `ci` to `restricted` |
 | `resource-limits` | pods labelled `cnpg.io/cluster` (CloudNativePG instances and jobs), volume `plugins` only, disk-backed | an `emptyDir` without `sizeLimit` | the barman-cloud plugin injects it to hold its unix socket and gives it no size; the containers' ephemeral-storage limits still bound it. A memory-backed `plugins` volume, or the name on any other pod, is refused |
 | `encrypted-volumes` | PVC `zot/zot-data` | StorageClass `hcloud-volumes` (unencrypted) | it was bound before `hcloud-luks` existed and a StorageClass cannot be changed on a bound claim; it holds only mirrored public images. Moving it to `hcloud-luks` removes the grant |
+| `sandbox-annotations` | pods with `runtimeClassName: kata-sr` in namespace `kata-sr-test` | the annotation `io.katacontainers.snapshot-name`, no other `io.katacontainers.` key | restoring a Kata VM snapshot is that annotation; the `kata-sr` handler forwards nothing else ([kata-sr test](kata-sr-test.md#how-a-restore-works)) |
 | `service-exposure` | Service `zot/zot`, nodePort 30500 only | type `NodePort` | the nodes' containerd pulls through Zot on `127.0.0.1:30500` ([talos-registry-mirrors](talos-registry-mirrors.md)) |
 | `service-exposure` | Service `ops-gateway/cilium-gateway-ops`, only while the Gateway `ops` owns it | type `NodePort`, any port | Cilium creates a host-network Gateway's Service as a NodePort with a port it picks; the consoles are served by Envoy on the host network, not through that port ([ops-consoles](ops-consoles.md)) |
 

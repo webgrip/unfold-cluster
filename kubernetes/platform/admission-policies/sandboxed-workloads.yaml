@@ -37,7 +37,11 @@ spec:
     - name: runtimeClassByIsolationClass
       expression: "{'standard': '', 'hardened': 'gvisor', 'isolated': 'kata'}"
     - name: runtimeClassByNamespace
-      expression: "{'ci': 'gvisor'}"
+      expression: "{'ci': 'gvisor', 'kata-sr-test': 'kata-sr'}"
+    - name: namespacesByConfinedRuntimeClass
+      expression: "{'kata-sr': ['kata-sr-test']}"
+    - name: runtimeClassName
+      expression: variables.spec.?runtimeClassName.orValue('')
     - name: podIsolationClass
       expression: variables.podLabels[?variables.isolationClassLabel].orValue('')
     - name: namespaceIsolationClass
@@ -70,6 +74,13 @@ spec:
       messageExpression: >-
         'this workload must run under runtimeClassName ' + variables.requiredRuntimeClass
         + ', not ' + variables.spec.?runtimeClassName.orValue('the node default')
+      reason: Forbidden
+    - expression: >-
+        !(variables.runtimeClassName in variables.namespacesByConfinedRuntimeClass)
+        || namespaceObject.metadata.name in variables.namespacesByConfinedRuntimeClass[variables.runtimeClassName]
+      messageExpression: >-
+        'runtimeClassName ' + variables.runtimeClassName + ' is only for the namespace '
+        + variables.namespacesByConfinedRuntimeClass[variables.runtimeClassName].join(', ')
       reason: Forbidden
     - expression: >-
         !variables.sandboxed || variables.spec.?automountServiceAccountToken.orValue(true) == false

@@ -20,6 +20,10 @@ spec:
         operations: ["CREATE", "UPDATE"]
         resources: ["jobs", "cronjobs"]
   variables:
+    - name: spec
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        (object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : object.spec.template.spec)
     - name: podAnnotations
       expression: >-
         object.kind == 'Pod' ? object.metadata.?annotations.orValue({}) :
@@ -28,13 +32,23 @@ spec:
           : object.spec.template.?metadata.?annotations.orValue({}))
     - name: sandboxConfigPrefixes
       expression: "['io.katacontainers.', 'dev.gvisor.']"
+    - name: kataSnapshotRestoreGrants
+      expression: "{'kata-sr-test': ['io.katacontainers.snapshot-name']}"
+    - name: grantedAnnotations
+      expression: >-
+        variables.spec.?runtimeClassName.orValue('') == 'kata-sr'
+        ? variables.kataSnapshotRestoreGrants[?namespaceObject.metadata.name].orValue([])
+        : []
+    - name: refusedAnnotations
+      expression: >-
+        variables.podAnnotations.filter(k,
+          variables.sandboxConfigPrefixes.exists(p, k.startsWith(p)) && !(k in variables.grantedAnnotations))
   validations:
-    - expression: >-
-        !variables.podAnnotations.exists(k, variables.sandboxConfigPrefixes.exists(p, k.startsWith(p)))
+    - expression: variables.refusedAnnotations.size() == 0
       messageExpression: >-
         'pod annotations under ' + variables.sandboxConfigPrefixes.join(', ')
         + ' are refused; sandbox runtime configuration comes only from the node. Refused: '
-        + variables.podAnnotations.filter(k, variables.sandboxConfigPrefixes.exists(p, k.startsWith(p))).join(', ')
+        + variables.refusedAnnotations.join(', ')
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

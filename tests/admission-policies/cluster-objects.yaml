@@ -61,6 +61,19 @@ metadata:
   name: kata
 handler: kata
 ---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: kata-sr
+handler: kata-sr
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kata-sr-test
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
 apiVersion: v1
 kind: Namespace
 metadata:
