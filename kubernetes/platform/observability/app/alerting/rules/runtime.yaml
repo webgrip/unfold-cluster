@@ -5,7 +5,7 @@ groups:
     rules:
       - alert: UnfoldPodExecOutsideInitTree
         expr: >-
-          _time:5m {cluster="unfold", source="tetragon"} event:=process_exec in_init_tree:=false namespace:* -namespace:="runtime-security-canary" -binary:~"/(runsc|containerd-shim-runsc-v1|containerd-shim-kata-v2|cloud-hypervisor|qemu-system-x86_64|virtiofsd)$" | stats by (namespace, workload, container, binary, parent_binary) count() as hits
+          _time:5m {cluster="unfold", source="tetragon"} event:=process_exec in_init_tree:=false namespace:* -namespace:="runtime-security-canary" -binary:~"/(runsc|containerd-shim-runsc-v1|containerd-shim-kata-v2|containerd-shim-kata-sr-v2|cloud-hypervisor|cloud-hypervisor-sr|qemu-system-x86_64|virtiofsd)$" | stats by (namespace, workload, container, binary, parent_binary) count() as hits
         for: 0m
         labels:
           severity: warning
@@ -234,7 +234,7 @@ groups:
           runbook_url: "https://forgejo.webgrip.dev/webgrip/unfold-cluster/src/branch/main/docs/runbooks/runtime-security.md#tool-connect"
       - alert: UnfoldSandboxedPodHostProcess
         expr: >-
-          _time:5m {cluster="unfold", source="tetragon"} event:=process_exec (namespace:="ci" or isolation_class:in("hardened", "isolated")) -binary:~"/(runsc|containerd-shim-runsc-v1|containerd-shim-kata-v2|cloud-hypervisor|qemu-system-x86_64|virtiofsd)$" | stats by (namespace, workload, binary, parent_binary) count() as hits
+          _time:5m {cluster="unfold", source="tetragon"} event:=process_exec (namespace:="ci" or isolation_class:in("hardened", "isolated")) -binary:~"/(runsc|containerd-shim-runsc-v1|containerd-shim-kata-v2|containerd-shim-kata-sr-v2|cloud-hypervisor|cloud-hypervisor-sr|qemu-system-x86_64|virtiofsd)$" | stats by (namespace, workload, binary, parent_binary) count() as hits
         for: 0m
         labels:
           severity: warning

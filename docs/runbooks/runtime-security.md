@@ -84,7 +84,7 @@ All detection alerts start at `severity: warning` with `stage: observe` and `det
 
 ### Sandbox host process
 
-`UnfoldSandboxedPodHostProcess`: a host process other than `runsc`, the Kata shim, Cloud Hypervisor, QEMU or virtiofsd was attributed to a pod in `ci` or with an isolation class. Inside the sandbox Tetragon sees nothing, so on the host such a pod should have only its runtime's processes. Check the pod's `runtimeClassName`; if it is sandboxed, cordon the node.
+`UnfoldSandboxedPodHostProcess`: a host process other than `runsc`, the Kata shim, Cloud Hypervisor (both also in their `kata-sr` builds), QEMU or virtiofsd was attributed to a pod in `ci` or with an isolation class. Inside the sandbox Tetragon sees nothing, so on the host such a pod should have only its runtime's processes. Check the pod's `runtimeClassName`; if it is sandboxed, cordon the node.
 
 ### Host shell
 
