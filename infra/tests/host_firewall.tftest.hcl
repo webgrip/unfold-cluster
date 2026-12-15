@@ -68,6 +68,7 @@ mock_provider "external" {
 }
 
 variables {
+  metal_servers        = {}
   state_passphrase     = "mock-passphrase-of-at-least-thirty-two-characters"
   admin_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockOwnerKey owner"
   admin_cidrs          = ["203.0.113.7/32", "2001:db8::/64"]

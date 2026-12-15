@@ -131,7 +131,31 @@ variable "metal_servers" {
     gvisor_platform    = optional(string, "kvm")
   }))
   nullable = false
-  default  = {}
+  default = {
+    "unfold-metal-1" = {
+      mode = "auction"
+      auction = {
+        cpu_cores = {
+          "AMD Ryzen 5 3600"    = 6
+          "AMD Ryzen 7 3700X"   = 8
+          "AMD Ryzen 7 7700"    = 8
+          "Intel Core i7-8700"  = 6
+          "Intel Core i9-9900K" = 8
+          "Intel Core i5-12500" = 6
+          "Intel Core i5-13500" = 14
+          "Intel XEON E-2176G"  = 6
+          "Intel XEON E-2276G"  = 6
+        }
+        min_cores       = 6
+        min_memory_gb   = 64
+        disk_type       = "NVMe"
+        datacenters     = ["FSN1", "NBG1", "HEL1"]
+        max_monthly_eur = 65
+        max_setup_eur   = 0
+      }
+      private_host = 31
+    }
+  }
 
   validation {
     condition     = alltrue([for name in keys(var.metal_servers) : can(regex("^unfold-metal-[0-9]+$", name))])

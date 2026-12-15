@@ -1,11 +1,14 @@
 # Metal node: ordering, installing and proving `unfold-metal-1`
 
-**State on 2026-10-25: no metal server is declared.** `metal_servers` in `infra/variables.tf` is
-empty, so a plan makes no Robot call and creates no metal resource. The AX41 is not in Robot's order
-API, the EX44 and AX41 are sold out on the website, and the owner declined the AX42 and the server
-market for now. Kata waits for an EX44 or AX41 at about 59 EUR a month; CI runs on an on-demand
-cloud node meanwhile. homelab-cluster's `hetzner-stock-watch` alerts once when one of them can be
-ordered again (below).
+**State on 2026-12-15: `unfold-metal-1` is declared in `auction` mode, not yet bought.**
+`metal_servers` in `infra/variables.tf` declares one server bought from Hetzner's server market
+(below), within 65 EUR a month net with its IPv4 address and no setup fee. Each plan on `main`
+picks the cheapest matching offer and shows it; an apply orders exactly that offer. On 2026-12-15
+the cheapest offer of any kind on the market cost 86.70 EUR with IPv4 (Hetzner's public market
+feed), so a plan finds none and the check `metal_auction_offer` warns until the market has one or
+the criteria change in a reviewed pull request. The install waits for the first release of the
+metal image (below). A second, identical server follows only after the
+[kata-sr test](kata-sr-test.md) passes on this one.
 
 The metal node runs agent Runs of the `isolated` class under Kata Containers 4.3.1 and CI under
 gVisor on the KVM platform ([ADR 0001](../adr/0001-kata-4-on-the-metal-node.md),
@@ -27,7 +30,50 @@ disk-encrypted from its first install. The CPU vendor (declared for `adopt` and 
 the bought CPU for `auction`) picks the KVM module; the metal image carries both `intel-ucode` and
 `amd-ucode`.
 
+### The declaration: `auction`
+
+```hcl
+"unfold-metal-1" = {
+  mode = "auction"
+  auction = {
+    cpu_cores = {
+      "AMD Ryzen 5 3600"    = 6
+      "AMD Ryzen 7 3700X"   = 8
+      "AMD Ryzen 7 7700"    = 8
+      "Intel Core i7-8700"  = 6
+      "Intel Core i9-9900K" = 8
+      "Intel Core i5-12500" = 6
+      "Intel Core i5-13500" = 14
+      "Intel XEON E-2176G"  = 6
+      "Intel XEON E-2276G"  = 6
+    }
+    min_cores       = 6
+    min_memory_gb   = 64
+    disk_type       = "NVMe"
+    datacenters     = ["FSN1", "NBG1", "HEL1"]
+    max_monthly_eur = 65
+    max_setup_eur   = 0
+  }
+  private_host = 31
+}
+```
+
+| Criterion | Why |
+| --- | --- |
+| The CPU allowlist | x86-64 with VT-x or AMD-V, six cores or more, so Kata VMs get whole cores beside gVisor CI (ADR 0009). The names are Robot's spelling (`Intel XEON E-2176G` is upper case there). The Xeon E3-1275 v5/v6 and i7-6700/7700 the market sells most are left out: four cores. |
+| `min_cores = 6` | the floor every allowlisted CPU must meet; the variable refuses a CPU listed with fewer |
+| 64 GB | Kata guests, gVisor CI and the snapshots of the kata-sr test share the node's memory. On the market 32 GB and 64 GB offers sell at the same floor price, so 32 GB saves nothing |
+| `NVMe` | the install writes Talos to `nvme0n1` and wipes both NVMe disks |
+| FSN1, NBG1, HEL1 | Hetzner's eu-central zone, where the vSwitch reaches the Cloud Network |
+| 65 EUR, setup 0 | the ceiling this runbook has always held, including the primary IPv4 address |
+
+A second server for the cross-node part of the kata-sr test names only the CPU `unfold-metal-1`
+got in its `cpu_cores`, so the saved vCPU state loads on it.
+
 ### Bringing the EX44 or AX41 in when it is back
+
+This replaces the auction declaration above, and only while the auction has ordered nothing: once
+OpenBao records an order for `unfold-metal-1`, that server is the node.
 
 1. Order it on the website: *Dedicated* → EX44 (or AX41) → location FSN1, NBG1 or HEL1, no
    operating system needed, primary IPv4 included. Note the server number Robot shows.
@@ -79,7 +125,7 @@ The apply then runs, in order:
 | vSwitch | `terraform_data.robot_vswitch`, `hcloud_network_subnet.vswitch`, `terraform_data.metal_vswitch_membership` | Creates the vSwitch `unfold-main` on VLAN 4000 once, couples it to the Cloud Network as the subnet `10.64.1.0/24`, and adds the server. |
 | Firewall | `terraform_data.metal_robot_firewall` | Sets the Robot firewall (below). It filters the public port and the vSwitch alike. |
 | Install | `terraform_data.metal_install` | `scripts/robot.sh install` (below). Only when `talos/metal-image.yaml` is pinned. |
-| Config | `talos_machine_configuration_apply.metal` | Hostname, pool labels and taint, kubelet provider id `hrobot://<number>` and reservations, gVisor on KVM, the public link by MAC with DHCP, VLAN 4000 at MTU 1400 with `10.64.1.31/24` and a route to `10.64.0.0/16` through `10.64.1.1`, the tailnet join, the host firewall. |
+| Config | `talos_machine_configuration_apply.metal` | Hostname, pool labels and taint, the `kata-sr` capability label and the `erofs` module ([kata-sr test](kata-sr-test.md)), kubelet provider id `hrobot://<number>` and reservations, gVisor on KVM, the public link by MAC with DHCP, VLAN 4000 at MTU 1400 with `10.64.1.31/24` and a route to `10.64.0.0/16` through `10.64.1.1`, the tailnet join, the host firewall. |
 
 The metal node runs without the hcloud cloud provider: it is not a cloud server, and the cloud
 controller has no Robot credentials, which would let it order and reset servers. The kubelet sets
@@ -131,7 +177,10 @@ in a reviewed pull request; nothing else lifts the guard.
 version bump in `webgrip/talos-kata-extension` releases both to the private organisation
 `webgrip-talos`; Renovate here sees the new tag and opens one pull request for both, and CI runs
 `scripts/check-metal-image.sh` on it. Merge it, then plan and apply. Until the first release the
-file holds all-zero digests and nothing is installed.
+file holds all-zero digests and nothing is installed: an apply before it orders the server, puts it
+on the vSwitch and sets its Robot firewall, and the install follows in the first apply after the
+pin. The first pin must be a release whose installer and disk image carry the `kata-sr` handler
+beside `kata`; an older one leaves `kata-sr` pods failing to start, and nothing else.
 
 The images are private. The pull token is minted through Forgejo's API by homelab-cluster's
 `unfold-metal-image-provisioner`: user `webgrip-ci`, scope `read:package` only, in OpenBao
@@ -145,6 +194,7 @@ nothing else; Forgejo has no narrower scope for packages (ADR 0001).
 | gVisor pods fail on KVM | `gvisor_platform = "systrap"` for that server |
 | A CI build fails with `operation not permitted` under gVisor | `gvisor_oci_seccomp = false` |
 | Kata misbehaves | remove `runtime.webgrip.io/kata` from `local.metal_labels`; new Kata pods stay away |
+| `kata-sr` misbehaves | remove `runtime.webgrip.io/kata-sr` from `local.metal_labels`; stock `kata` is not affected ([kata-sr test](kata-sr-test.md#removing-everything)) |
 | An order Hetzner cancelled | read the order in Robot, then remove its `transaction_id` from `secret/unfold-cluster/metal/unfold-metal-1` before the next apply |
 
 ## The stock watcher
@@ -170,11 +220,12 @@ the same week, or the next apply orders it again.
 
 Run the `infra` workflow in `diagnose` mode. It must show:
 
-1. `kubectl get nodes`: `unfold-metal-1` Ready, with runtime handlers `kata` and `runsc`.
-2. `talosctl get extensions`: `kata-containers` `4.3.1-webgrip.1`, `gvisor`, `tailscale`,
-   `amd-ucode`; `/etc/unfold-sandbox/runsc.toml` with `platform = "kvm"`; `/dev/kvm` present;
+1. `kubectl get nodes`: `unfold-metal-1` Ready, with runtime handlers `kata`, `kata-sr` and
+   `runsc`.
+2. `talosctl get extensions`: `kata-containers` `4.3.1-webgrip.1`, `kata-sr`, `gvisor`,
+   `tailscale`, and the microcode of the CPU bought; `erofs` in `/proc/filesystems`; `/etc/unfold-sandbox/runsc.toml` with `platform = "kvm"`; `/dev/kvm` present;
    `vswitch0` with MTU 1400.
-3. Set `suspend: false` on `kubernetes/platform/sandbox-probes/kata-probe.cronjob.yaml` in the same PR that declares the metal node; until a node offers the `kata` handler the probe stays suspended, because its pods could only wait Pending. Then the `kata-probe` log: a guest kernel that differs from the node's `kernelVersion`, `seccomp=2`.
+3. Set `suspend: false` on `kubernetes/platform/sandbox-probes/kata-probe.cronjob.yaml` in a pull request once the node is Ready with the `kata` handler. The declaration alone does not bring the handler: the node is installed only after the image pin, so until then the probe stays suspended, because its pods could only wait Pending. Then the `kata-probe` log: a guest kernel that differs from the node's `kernelVersion`, `seccomp=2`.
 4. The `gvisor-probe` log: kernel `4.4.0` on the metal node.
 5. The annotation guard refusing the dry-run pod with a Kata annotation (`sandbox-annotations`).
 6. The Robot firewall active with the rules above.

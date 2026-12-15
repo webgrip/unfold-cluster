@@ -44,3 +44,7 @@ Chosen option: an EX44 in FSN1 as `unfold-metal-1`.
 * The `infra` plan prints the EX44 at €60.70 or less, including IPv4, with a setup fee of €0.
 * A `kata` pod on `unfold-metal-1` reports a guest kernel different from the host's.
 * `diagnose` shows both NVMe volumes as LUKS2 with the KMS key slot.
+
+## History
+
+* 2026-12-15: the owner chose the fallback instead: `unfold-metal-1` is declared in `auction` mode, one server now, a second identical one only after the [kata-sr test](../runbooks/kata-sr-test.md) passes on it. The ceiling stays at €65 with IPv4 and no setup fee, the allowlist takes CPUs of six cores or more, and the criteria are in the [metal node runbook](../runbooks/metal-node.md#the-declaration-auction). On that day the server market's cheapest offer of any kind cost €86.70 with IPv4, so no offer met the criteria; the declaration orders nothing until one does or the ceiling is changed.
