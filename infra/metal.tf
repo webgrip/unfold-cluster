@@ -37,6 +37,7 @@ locals {
   metal_labels = {
     "node.webgrip.io/pool"               = "metal"
     "runtime.webgrip.io/kata"            = "true"
+    "runtime.webgrip.io/kata-sr"         = "true"
     (local.gvisor_capability_label)      = "true"
     "runtime.webgrip.io/kvm"             = "true"
     "instance.hetzner.cloud/provided-by" = "robot"
@@ -74,6 +75,12 @@ locals {
     intel = "kvm_intel"
     amd   = "kvm_amd"
   }
+
+  metal_kata_sr_module_patch = yamlencode({
+    apiVersion = "v1alpha1"
+    kind       = "KernelModuleConfig"
+    name       = "erofs"
+  })
 
   metal_official_extensions = yamldecode(file("${path.module}/../talos/schematics/metal.yaml")).customization.systemExtensions.officialExtensions
 
@@ -463,6 +470,7 @@ locals {
         kind       = "KernelModuleConfig"
         name       = local.metal_kvm_module[data.external.metal_server[name].result.cpu_vendor]
       })],
+      [local.metal_kata_sr_module_patch],
       [local.metal_tailscale_patch[name], local.metal_registry_auth_patch],
       module.metal_node_patches[name].patches,
     )

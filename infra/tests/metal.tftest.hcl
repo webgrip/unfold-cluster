@@ -383,13 +383,14 @@ run "the_metal_node_is_a_tainted_kata_and_gvisor_pool_named_by_its_robot_number"
       labels = {
         "node.webgrip.io/pool"               = "metal"
         "runtime.webgrip.io/kata"            = "true"
+        "runtime.webgrip.io/kata-sr"         = "true"
         "runtime.webgrip.io/gvisor"          = "true"
         "runtime.webgrip.io/kvm"             = "true"
         "instance.hetzner.cloud/provided-by" = "robot"
       }
       taints = { "node.webgrip.io/pool" = "metal:NoSchedule" }
     }
-    error_message = "the metal node carries the pool, kata, gvisor and kvm labels and the provided-by label that keeps the hcloud CSI node plugin off it"
+    error_message = "the metal node carries the pool, kata, kata-sr, gvisor and kvm labels and the provided-by label that keeps the hcloud CSI node plugin off it"
   }
 
   assert {
@@ -421,6 +422,20 @@ run "the_metal_node_is_a_tainted_kata_and_gvisor_pool_named_by_its_robot_number"
   assert {
     condition     = endswith(data.external.metal_tailnet_key["unfold-metal-1"].query.request, " tag:metal") && local.tailnet_node_tag["unfold-metal-1"] == "tag:metal"
     error_message = "the metal node joins as tag:metal and the apply keeps it there, so it reaches only the gateway's log and metrics ingest"
+  }
+}
+
+run "the_metal_node_loads_erofs_for_the_kata_sr_snapshotter_and_no_cloud_node_does" {
+  command = plan
+
+  assert {
+    condition     = contains(nonsensitive(local.metal_node_patches["unfold-metal-1"]), local.metal_kata_sr_module_patch) && yamldecode(local.metal_kata_sr_module_patch) == { apiVersion = "v1alpha1", kind = "KernelModuleConfig", name = "erofs" }
+    error_message = "the kata-sr extension's EROFS snapshotter refuses to start without the erofs module, so every metal node loads it"
+  }
+
+  assert {
+    condition     = !contains(data.talos_machine_configuration.worker.config_patches, local.metal_kata_sr_module_patch) && alltrue([for patches in values(local.worker_sandbox_patches) : !contains(patches, local.metal_kata_sr_module_patch)]) && alltrue([for pool in values(var.worker_pools) : !contains(keys(pool.labels), "runtime.webgrip.io/kata-sr")])
+    error_message = "only the metal nodes carry the kata-sr handler, so no cloud worker loads erofs for it or claims the kata-sr label"
   }
 }
 
