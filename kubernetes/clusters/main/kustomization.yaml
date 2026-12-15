@@ -29,6 +29,7 @@ resources:
   - ../../platform/zot
   - ../../platform/gvisor
   - ../../platform/kata
+  - ../../platform/kata-sr
   - ../../platform/sandbox-probes
   - ../../platform/observability
   - ../../platform/kyverno
