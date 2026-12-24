@@ -33,7 +33,7 @@ readonly wellhead="${repo_root}/scripts/wellhead.sh"
 "${wellhead}" lint "${repo_root}/kubernetes"
 
 if [ "${mutation_test}" = true ]; then
-  mapfile -t annotated < <(grep -rl --include='*.yaml' 'wellhead.dev/origin' "${repo_root}/kubernetes" | sort)
+  mapfile -t annotated < <(find "${repo_root}/kubernetes" -name '*.yaml' -exec grep -l 'wellhead\.dev/origin' {} + | sort)
   [ "${#annotated[@]}" -gt 0 ] || { echo "no file carries wellhead.dev/origin" >&2; exit 1; }
   for file in "${annotated[@]}"; do
     rm -rf "${work_dir}/kubernetes"
