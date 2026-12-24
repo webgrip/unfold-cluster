@@ -61,7 +61,7 @@ spec:
               cpu: 100m
               memory: 320Mi
             limits:
-              memory: 768Mi
+              memory: 1536Mi
               ephemeral-storage: 2Gi
           volumeMounts:
             - name: config
