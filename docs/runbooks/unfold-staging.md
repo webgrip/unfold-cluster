@@ -65,6 +65,15 @@ which also checks the Fireworks key against its API before writing ([External Se
 
 `unfold-main/staging/forgejo` (`builder-token`, `reader-token`) is pushed by the homelab: its provisioner Jobs mint the `agent-builder` and `agent-reviewer` tokens and the PushSecrets `unfold-staging-agent-builder-token` and `unfold-staging-agent-reviewer-token` (homelab-cluster `kubernetes/apps/forgejo/forgejo-actions-secrets/app/`) copy them there. They are the homelab's own tokens, so they can write every repository the `agents` team can; ploegd does not start without them, even with the executor off.
 
+The same path holds a third value the homelab does not push, `builder-password`: the password of the Forgejo user `agent-builder`. ploegd uses it to mint a token for one Run and one repository and to revoke it afterwards, instead of giving every Run the shared `builder-token`. Ploeg candidates after `0.2.0-rc.164` refuse to render without it ([ploeg#519](https://github.com/ploeg-hq/ploeg/pull/519)). Signed in to OpenBao, copy it without showing it:
+
+```sh
+export BAO_ADDR=http://unfold-gateway.webgrip.dev:8200
+bao kv get -field=password secret/forgejo/agent-builder-password | bao kv patch -method=rw secret/unfold-main/staging/forgejo builder-password=-
+```
+
+Copy it again when the homelab rotates it: until then ploegd cannot mint and Runs stop at their claim.
+
 The tunnel token is written by the `infra` apply that declares the tunnel, not by hand; until it exists `cloudflared` does not start. OpenBao's role `unfold-main-external-secrets` must allow `secret/unfold-main/staging/*`; it already allows `secret/unfold-main/*`.
 
 Generated in the cluster, never in OpenBao (External Secrets `Password` generators, `refreshInterval: "0"`): `litellm-generated` in `litellm-staging` (`LITELLM_MASTER_KEY`, `LITELLM_SALT_KEY`; the executor reads the master key from there through the `litellm-staging` SecretStore, whose service account may get that one Secret and nothing else, and for which External Secrets may mint a token through `external-secrets-litellm-master-reader-token`), and `unfold-credentials` (`PLOEG_OPERATOR_UNFOLD_TOKEN`, the token Unfold presents to ploegd, and `UNFOLD_ADMIN_PASSWORD`, the first administrator's password, unused while local sign-in is off). Reading it takes the break-glass kubeconfig, because `unfold-admins` may not read Secrets ([kubernetes-login](kubernetes-login.md#who-may-do-what)): `kubectl -n unfold-staging get secret unfold-credentials -o jsonpath='{.data.UNFOLD_ADMIN_PASSWORD}' | base64 -d`. People sign in through Authentik instead ([Sign-in](#sign-in)). The store key that encrypts Unfold's stored links and credentials is the file the workbench writes next to its database on the encrypted `unfold-data` volume.

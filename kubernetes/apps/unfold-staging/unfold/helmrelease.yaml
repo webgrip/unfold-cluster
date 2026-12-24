@@ -318,6 +318,10 @@ spec:
           readTokenSecret:
             name: agent-reader-token
             key: FORGEJO_TOKEN
+          botUser: agent-builder
+          botPasswordSecret:
+            name: agent-builder-password
+            key: FORGEJO_BOT_PASSWORD
           webhookSecret:
             name: ploeg-forge-webhook
             key: PLOEG_FORGEJO_SECRET
