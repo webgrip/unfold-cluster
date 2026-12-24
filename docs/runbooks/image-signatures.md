@@ -1,8 +1,8 @@
 # Image signatures: Talos and Kyverno check webgrip images
 
 Every image we build must carry a cosign signature from the estate's signing key before it runs on
-Unfold. Unfold's releases from GitHub (`ghcr.io/unfold-hq/*`) carry a keyless signature from their
-release workflow instead. The native admission policies cannot read a registry, so Kyverno does
+Unfold. The releases of Unfold (`ghcr.io/unfold-hq/*`) and Ploeg (`ghcr.io/ploeg-hq/*`) from GitHub
+carry a keyless signature from their own release workflow instead. The native admission policies cannot read a registry, so Kyverno does
 this one job. Why Kyverno and not policy-controller, Ratify or Connaisseur: [ADR 0011](../adr/0011-kyverno-checks-webgrip-image-signatures.md).
 Everything is in `kubernetes/platform/kyverno`, reconciled by the Flux Kustomizations `kyverno`
 (the chart) and `kyverno-policies` (the policies, after the chart's CRDs exist).
@@ -17,6 +17,7 @@ takes the first rule that matches its registry and repository:
 | --- | --- | --- |
 | `publicKey` | `ghcr.io/webgrip/*`, `forgejo.webgrip.dev/webgrip/*`, and one path level deeper | pulled only with a valid signature from `infra/keys/cosign-webgrip.pub` |
 | `keyless` | `ghcr.io/unfold-hq/*` | pulled only with a keyless signature from the unfold-hq/unfold release workflow, the issuer and subject Kyverno checks ([below](#keyless-unfold-hq-releases)) |
+| `keyless` | `ghcr.io/ploeg-hq/*` | the same, from the ploeg-hq/ploeg release workflow ([below](#keyless-ploeg-hq-releases)) |
 
 Anything else pulls as before. Talos checks only when it pulls: an
 image already on the node is not checked again. There is no audit mode.
@@ -42,6 +43,7 @@ Kyverno still runs the admission check below until it is removed (ADR 0018).
 | `webgrip-image-signatures` | `ghcr.io/webgrip/*`, `forgejo.webgrip.dev/webgrip/*`, `harbor.webgrip.dev/webgrip/*` | HTTPS from the admission controller |
 | `webgrip-image-signatures-zot` | `zot.zot.svc.cluster.local:5000/webgrip/*` (what CI pushes) | plain HTTP inside the cluster |
 | `unfold-hq-image-signatures` | `ghcr.io/unfold-hq/*` (`unfold`, `unfold-agent`) | HTTPS from the admission controller, plus Sigstore's TUF root and Rekor |
+| `ploeg-hq-image-signatures` | `ghcr.io/ploeg-hq/*` (`ploegd`, `ploeg-worker`, `agent-runner`) | the same |
 
 For the two webgrip policies, a matching image in a container, init container or ephemeral
 container needs a cosign signature, on its digest, that verifies with the public half of the
@@ -96,14 +98,37 @@ When the release workflow's file name or tag format changes, the subject in
 `unfold-hq-image-signatures.yaml` changes with it, in a pull request merged before the first release
 signed the new way.
 
+### Keyless ploeg-hq releases
+
+Ploeg's images come from [github.com/ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg). A matching
+image needs a cosign signature, on its digest, with the same issuer and transparency log and this
+subject (regexp):
+
+`^https://github\.com/ploeg-hq/ploeg/\.github/workflows/release\.yml@refs/(heads/development|heads/main|tags/v0\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?)$`
+
+Candidates are signed on `development`, so a branch qualifies here, unlike Unfold's tag-only rule;
+both branches are protected in that repository. The homelab's `image-verify-ploeg-hq-audit` trusts
+the same subject.
+
+Staging follows Unfold's chart, and the chart names Ploeg's images. A Ploeg release whose signing
+job failed is therefore refused by the nodes, and the staging rollout stops there. That has
+happened: `0.2.0-rc.155` published `ploeg-worker` without a signature; `0.2.0-rc.161` carries one on
+every image. Take a Ploeg release that is signed, never a `skip` rule.
+
+```sh
+cosign verify ghcr.io/ploeg-hq/ploegd@<digest> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/ploeg-hq/ploeg/\.github/workflows/release\.yml@refs/(heads/development|heads/main|tags/v0\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?)$'
+```
+
 ## Audit now
 
-All three policies run with `validationActions: [Audit, Warn]` and `failurePolicy: Ignore`. An
-unsigned webgrip or unfold-hq image is admitted, and:
+All four policies run with `validationActions: [Audit, Warn]` and `failurePolicy: Ignore`. An
+unsigned webgrip, unfold-hq or ploeg-hq image is admitted, and:
 
 - the client that applied it gets a warning naming the policy (Flux shows it in its events);
 - Kyverno's admission controller logs the refusal it did not enforce, with the pod's namespace and
-  name: `kubectl -n kyverno logs deploy/kyverno-admission-controller | grep -E '(webgrip|unfold-hq)-image-signatures'`
+  name: `kubectl -n kyverno logs deploy/kyverno-admission-controller | grep -E '(webgrip|unfold-hq|ploeg-hq)-image-signatures'`
   (no PolicyReport: the reports controller is off since 2026-10-26, ADR 0013);
 - `kyverno_image_validating_policy_results_total{result="fail"}` goes up, and the homelab alert
   `UnfoldUnsignedWebgripImage` fires.
@@ -156,6 +181,9 @@ request that touches the policies:
   `ghcr.io/ploeg-hq/*` and trusts that workflow admits a keyless-signed `ploegd` release by digest
   and refuses it by tag; the policy as written refuses that image, because another workflow signed
   it;
+- keyless, against ghcr.io: the `ploegd`, `ploeg-worker` and `agent-runner` releases pass
+  `ploeg-hq-image-signatures` by digest and fail once it trusts another workflow; an unsigned
+  `linux/amd64` manifest and a tag alone are refused;
 - against a throwaway registry on loopback with throwaway keys, for the Zot policy over HTTP: signed
   passes, unsigned and signed-with-another-key fail, both for cosign 3's Sigstore bundle (an OCI
   referrer, signed with a signing config that has no transparency log) and for the legacy `.sig` tag
