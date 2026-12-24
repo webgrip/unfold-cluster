@@ -148,6 +148,7 @@ To switch it off again, set `REBUILD_DRILL` to `disabled` the same way.
 | OpenBao writes keep other properties, skip unchanged values, refuse wrong kinds and never print values | `scripts/test-openbao-kv.sh` |
 | The lifecycle rule is the exact one, signed for Garage, the secret key never on the command line | `scripts/test-set-etcd-backup-lifecycle.sh` |
 | A backup bucket with less than a day of room, or a listing that cannot be trusted, fails | `scripts/test-check-etcd-bucket-room.sh` |
+| An etcd snapshot opens with or without compression, and a damaged one is refused | `scripts/test-open-etcd-snapshot.sh` |
 | The diagnose report names what crashed or failed and never prints an application's log | `scripts/test-diagnose-failures.sh` |
 | The drill never starts in a non-empty project and never deletes in an unmarked one | `scripts/test-rebuild-drill.sh` |
 | `nodes list` prints names and online state, never a key | `scripts/test-tailnet-key-tool.sh` |

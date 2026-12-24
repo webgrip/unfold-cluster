@@ -77,6 +77,10 @@ jobs:
         working-directory: .
         run: ./scripts/test-set-etcd-backup-lifecycle.sh
 
+      - name: Test that an etcd snapshot opens whether or not it was compressed
+        working-directory: .
+        run: ./scripts/test-open-etcd-snapshot.sh
+
       - name: Test the check that the etcd backup bucket has room left
         working-directory: .
         run: ./scripts/test-check-etcd-bucket-room.sh

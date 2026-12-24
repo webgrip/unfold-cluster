@@ -33,7 +33,7 @@ grep -q '<ListBucketResult' <<<"${listing}" || fail "the input is not a bucket l
 ! grep -q '<IsTruncated>true</IsTruncated>' <<<"${listing}" || fail "the listing is cut off, so its total would be too low"
 
 snapshots="$(sed 's/<Contents>/\n&/g' <<<"${listing}" \
-  | sed -nE 's#^<Contents>.*<Key>([^<]*\.snap\.age)</Key>.*<Size>([0-9]+)</Size>.*#\1 \2#p' | sort)"
+  | sed -nE 's#^<Contents>.*<Key>([^<]*\.snap(\.zst)?\.age)</Key>.*<Size>([0-9]+)</Size>.*#\1 \3#p' | sort)"
 readonly snapshots
 [ -n "${snapshots}" ] || fail "the listing holds no snapshot"
 
