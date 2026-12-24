@@ -28,7 +28,6 @@ env:
 
 jobs:
   restore-latest-snapshot:
-    if: vars.ETCD_BACKUP_CHECK == 'enabled'
     # Host mode on the unfold-infra pool: the steps run in its toolchain image, infra-runner from
     # webgrip/infrastructure, which carries age and the etcd tools pinned and checksum-verified.
     runs-on: unfold-infra

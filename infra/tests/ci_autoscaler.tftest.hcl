@@ -100,8 +100,8 @@ run "the_autoscaler_gets_its_own_token_and_a_ci_pool_config_in_its_namespace" {
   }
 
   assert {
-    condition     = keys(local.autoscaler_cluster_config.nodeConfigs) == ["ci"]
-    error_message = "the autoscaler knows exactly one node group, ci"
+    condition     = keys(local.autoscaler_cluster_config.nodeConfigs) == ["ci", "runs"]
+    error_message = "the autoscaler knows exactly two node groups, ci and runs"
   }
 
   assert {

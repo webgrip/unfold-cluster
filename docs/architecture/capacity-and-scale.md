@@ -323,8 +323,8 @@ At S4 the hub grows on its own triggers: hub requests above 70% over three nodes
 Extending the cluster-autoscaler to `runs`:
 
 1. `worker_pools.runs` with `node_count = 0`, its own address block (`first_host = 41`), labels and taint as in the pool table; `autoscaled_worker_pools = ["ci", "runs"]`. Nodes boot from user data like CI nodes, in `10.64.2.0/24`, without a tailnet key.
-2. A second entry in the HelmRelease's `autoscalingGroups`: `runs`, `cpx42`, `nbg1`, min 0, max 2. The provider counts and deletes only servers labelled `hcloud/node-group=runs`.
-3. The `gvisor` RuntimeClass loses its pool tolerations (placement rule 4); the CI ScaledJob and Ploeg's hardened executor each carry their own.
+2. A second entry in the HelmRelease's `autoscalingGroups`: `runs`, `cpx42`, `nbg1`, min 0, max 2, after the apply of step 1: the autoscaler exits at start on a group without a node config. The provider counts and deletes only servers labelled `hcloud/node-group=runs`.
+3. Production agents reach the pool through their own RuntimeClass, `gvisor-runs`, because neither chart lets their pods carry tolerations ([ADR 0019](../adr/0019-production-agents-run-on-their-own-pool.md)). The `gvisor` class never tolerates `runs`.
 4. `expander: priority` with a ConfigMap that ranks `runs-nbg1` and `ci-nbg1` above `-hel1` fallbacks, so a stock-out in Nuremberg falls through to Helsinki. Helsinki is in the same `eu-central` network zone, but the `worker_pools` validation admits only `fsn1` and `nbg1`; it has to be widened first.
 5. A tofu test, like the CI one, proves no OpenTofu server carries `hcloud/node-group=runs`.
 

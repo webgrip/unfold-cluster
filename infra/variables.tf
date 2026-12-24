@@ -27,7 +27,7 @@ variable "control_plane_server_type" {
 }
 
 variable "worker_pools" {
-  description = "The fixed worker pools OpenTofu creates, by pool name. A pool without a location uses var.location. Each node is named name_prefix-N, takes the private address first_host+N-1 in the cloud subnet, and carries its pool's Kubernetes labels and taints (Talos KubeNodeConfig: taint value is value:Effect). unfold is the hub worker dedicated to Unfold (VIK-2157), a cost-optimized CX33; until the Unfold application or the metal node takes its place, it also runs up to two CI jobs under gVisor, the baseline that needs no cold node (docs/adr/0004-ci-baseline-on-the-hub-and-autoscaled-overflow.md). ci is the CI pool of RFC 0001 step 13; it has one fixed CPX42 in Nuremberg that carries CI all day (RFC 0005, section 5), and the cluster-autoscaler adds CPX42 servers to it when CI overflows that node and the hub worker (autoscaled_worker_pools); its CI jobs run under the gvisor RuntimeClass on the systrap platform. A pool labelled runtime.webgrip.io/gvisor=true gets the gVisor runtime config (sandbox-runtimes.tf), and the gvisor RuntimeClass selects that label. Nodes a cluster-autoscaler adds are not listed here. system is the platform pool of ADR 0013 (docs/adr/0013-control-planes-stay-small-and-a-system-pool-carries-the-platform.md), one CPX32 from stage S1: KEDA, the cluster-autoscaler, the CloudNativePG operator, Zot, Trivy and the observability stack prefer it and fall back to where they ran before, so raising its node_count from 0 to 1 is the whole switch."
+  description = "The fixed worker pools OpenTofu creates, by pool name. A pool without a location uses var.location. Each node is named name_prefix-N, takes the private address first_host+N-1 in the cloud subnet, and carries its pool's Kubernetes labels and taints (Talos KubeNodeConfig: taint value is value:Effect). unfold is the hub worker dedicated to Unfold (VIK-2157), a cost-optimized CX33; until the Unfold application or the metal node takes its place, it also runs up to two CI jobs under gVisor, the baseline that needs no cold node (docs/adr/0004-ci-baseline-on-the-hub-and-autoscaled-overflow.md). ci is the CI pool of RFC 0001 step 13; it has one fixed CPX42 in Nuremberg that carries CI all day (RFC 0005, section 5), and the cluster-autoscaler adds CPX42 servers to it when CI overflows that node and the hub worker (autoscaled_worker_pools); its CI jobs run under the gvisor RuntimeClass on the systrap platform. A pool labelled runtime.webgrip.io/gvisor=true gets the gVisor runtime config (sandbox-runtimes.tf), and the gvisor RuntimeClass selects that label. Nodes a cluster-autoscaler adds are not listed here. system is the platform pool of ADR 0013 (docs/adr/0013-control-planes-stay-small-and-a-system-pool-carries-the-platform.md), one CPX32 from stage S1: KEDA, the cluster-autoscaler, the CloudNativePG operator, Zot, Trivy and the observability stack prefer it and fall back to where they ran before, so raising its node_count from 0 to 1 is the whole switch. runs is the pool of ADR 0013 part 5 and ADR 0019 (docs/adr/0019-production-agents-run-on-their-own-pool.md): agents of production run there and nowhere else, OpenTofu creates none of its nodes, and the cluster-autoscaler adds them from zero."
   type = map(object({
     server_type = string
     location    = optional(string)
@@ -54,6 +54,19 @@ variable "worker_pools" {
       first_host  = 31
       labels      = { "node.webgrip.io/pool" = "ci", "runtime.webgrip.io/gvisor" = "true" }
       taints      = { "node.webgrip.io/pool" = "ci:NoSchedule" }
+    }
+    runs = {
+      server_type = "cpx42"
+      location    = "nbg1"
+      node_count  = 0
+      name_prefix = "unfold-runs"
+      first_host  = 41
+      labels = {
+        "node.webgrip.io/pool"       = "runs"
+        "runtime.webgrip.io/gvisor"  = "true"
+        "isolation.webgrip.io/class" = "hardened"
+      }
+      taints = { "node.webgrip.io/pool" = "runs:NoSchedule" }
     }
     system = {
       server_type = "cpx32"
@@ -252,11 +265,16 @@ variable "hcloud_autoscaler_token" {
 variable "autoscaled_worker_pools" {
   description = "The worker pools the cluster-autoscaler grows from zero. Each names a pool in worker_pools, whose labels, taints and gVisor config its nodes boot with; the node group's server type, location and size live in the cluster-autoscaler HelmRelease (kubernetes/platform/cluster-autoscaler)."
   type        = set(string)
-  default     = ["ci"]
+  default     = ["ci", "runs"]
 
   validation {
     condition     = alltrue([for pool in var.autoscaled_worker_pools : contains(keys(var.worker_pools), pool)])
     error_message = "An autoscaled pool must be a pool in worker_pools, which holds its labels and taints."
+  }
+
+  validation {
+    condition     = length(var.autoscaled_worker_pools) <= 2
+    error_message = "The autoscaler reads every pool's node config from one environment variable, which Linux caps at 128 KiB. Two pools of at most 32 KiB user data fit; a third may stop it from starting."
   }
 }
 

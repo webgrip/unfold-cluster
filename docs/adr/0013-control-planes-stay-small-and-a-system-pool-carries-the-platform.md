@@ -138,3 +138,6 @@ PriorityClasses, disruption budgets and spread follow [Capacity and scale](../ar
   on the control plane, the webhook refused an invalid ExternalSecret from the system node, a drain
   moved both pods to the control plane where ExternalSecrets kept being admitted and synced, and a
   rollout after the uncordon brought them back, with no restarts or errors.
+* 2026-12-24: [ADR 0019](0019-production-agents-run-on-their-own-pool.md) builds part 5's `runs`
+  pool. Agents reach it through the RuntimeClass `gvisor-runs` instead of tolerations of their own,
+  and the `gvisor` class keeps the tolerations staging needs.

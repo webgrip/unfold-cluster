@@ -63,6 +63,7 @@ The same script replaces every `hskey-auth-…` in the printed plan with `hskey-
 | --- | --- | --- | --- | --- | --- |
 | `unfold` | `unfold-app-1` | CX33 | `10.64.0.21` | `node.webgrip.io/pool=unfold`, `:NoSchedule` | Unfold, ploegd and their databases |
 | `ci` | `unfold-ci-1` | CX43 (8 vCPU, 16 GB) | `10.64.0.31` | `node.webgrip.io/pool=ci`, `:NoSchedule` | CI jobs under gVisor (RFC 0001 step 13) |
+| `runs` | none; the cluster-autoscaler adds up to two | CPX42 | `10.64.2.0/24` | `node.webgrip.io/pool=runs`, `:NoSchedule` | production agents under `gvisor-runs`, nothing else ([ADR 0019](../adr/0019-production-agents-run-on-their-own-pool.md)) |
 
 The variable's validation refuses a pool whose `node.webgrip.io/pool` label is not its own name, two pools in one address block, and two pools with one name prefix. Every worker boots from the same snapshot (`talos/schematics/cloud.yaml`), joins the tailnet with its own single-use key tagged with its pool's role ([node roles](#node-roles-on-the-tailnet)), sits behind the `unfold-nodes` firewall, and carries delete protection and `prevent_destroy`. Removing a node is therefore a deliberate code change, not a smaller `node_count`.
 

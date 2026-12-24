@@ -1,0 +1,26 @@
+---
+name: worker-model-path-check
+
+on:
+  pull_request:
+    paths:
+      - kubernetes/**
+      - scripts/check-worker-model-path.sh
+      - .forgejo/workflows/worker-model-path-check.yml
+  push:
+    branches:
+      - main
+    paths:
+      - kubernetes/**
+      - scripts/check-worker-model-path.sh
+      - .forgejo/workflows/worker-model-path-check.yml
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: unfold-check
+    steps:
+      - uses: https://forgejo.webgrip.dev/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: LiteLLM admits Ploeg's workers from the namespace they run in, and the check catches a mismatch
+        run: ./scripts/check-worker-model-path.sh --mutation-test
