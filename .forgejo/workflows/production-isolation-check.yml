@@ -1,0 +1,42 @@
+---
+name: production-isolation-check
+
+on:
+  pull_request:
+    paths:
+      - kubernetes/apps/unfold-production/**
+      - kubernetes/apps/unfold-staging/unfold/helmrelease.yaml
+      - kubernetes/clusters/main/kustomization.yaml
+      - kubernetes/platform/admission-policies/**
+      - kubernetes/platform/cloudnative-pg/cluster-template/**
+      - kubernetes/platform/cluster-autoscaler/app/helmrelease.yaml
+      - kubernetes/platform/gvisor/**
+      - scripts/test-admission-policies.sh
+      - scripts/test-production-isolation.sh
+      - tests/admission-policies/**
+      - .forgejo/workflows/production-isolation-check.yml
+  push:
+    branches:
+      - main
+    paths:
+      - kubernetes/apps/unfold-production/**
+      - kubernetes/apps/unfold-staging/unfold/helmrelease.yaml
+      - kubernetes/clusters/main/kustomization.yaml
+      - kubernetes/platform/admission-policies/**
+      - kubernetes/platform/cloudnative-pg/cluster-template/**
+      - kubernetes/platform/cluster-autoscaler/app/helmrelease.yaml
+      - kubernetes/platform/gvisor/**
+      - scripts/test-admission-policies.sh
+      - scripts/test-production-isolation.sh
+      - tests/admission-policies/**
+      - .forgejo/workflows/production-isolation-check.yml
+  workflow_dispatch:
+
+jobs:
+  render-and-admit:
+    runs-on: unfold-check
+    steps:
+      - uses: https://forgejo.webgrip.dev/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: No agent shares a node with production's databases, keys or tokens, and each broken rule is caught
+        run: ./scripts/test-production-isolation.sh --mutation-test
