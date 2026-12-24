@@ -12,7 +12,7 @@ Unfold staging runs in this cluster at `https://staging-app.unfoldhq.dev`, publi
 | `litellm-staging` | LiteLLM (`ghcr.io/berriai/litellm-non_root`, app-template chart) with staging's own provider keys and budgets; `litellm-db` (CNPG) | hub |
 | `unfold-staging-edge` | `cloudflared`, two replicas, the tunnel connector | hub |
 
-Flux applies them in this order: `unfold-staging-namespaces`, then `unfold-staging-ploeg-db` and `litellm-staging-db` (after `plugin-barman-cloud`), `unfold-staging-workspaces`, `litellm-staging`, `unfold-staging` and `unfold-staging-edge` (after `external-secrets-stores`). The databases have no backup: the backup component waits for the object storage bucket ([postgres databases](postgres-databases.md#backups-built-off-until-the-bucket-exists)).
+Flux applies them in this order: `unfold-staging-namespaces`, then `unfold-staging-ploeg-db` and `litellm-staging-db` (after `plugin-barman-cloud`), `unfold-staging-workspaces`, `litellm-staging`, `unfold-staging` and `unfold-staging-edge` (after `external-secrets-stores`). Both databases archive to object storage and a weekly drill restores them ([postgres databases](postgres-databases.md#backups)). Unfold's own `unfold-data` volume has no backup.
 
 A `LimitRange` in `unfold-staging` and in `unfold-staging-workspaces` gives every container without one an ephemeral-storage limit, because Unfold creates workspace pods without one and `resource-limits` refuses those.
 

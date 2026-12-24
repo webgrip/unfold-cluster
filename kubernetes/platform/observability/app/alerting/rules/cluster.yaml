@@ -227,6 +227,36 @@ groups:
         annotations:
           summary: "The Unfold etcd-backup CronJob has no successful run on record"
           description: "kube-state-metrics sees the CronJob but no last successful time for 7 hours."
+      - alert: UnfoldPostgresRestoreDrillFailed
+        expr: max by (namespace, cronjob) (kube_cronjob_status_last_schedule_time{cluster="unfold",cronjob=~".+-restore-drill"}) > (max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cluster="unfold",cronjob=~".+-restore-drill"}) or max by (namespace, cronjob) (kube_cronjob_created{cluster="unfold",cronjob=~".+-restore-drill"}))
+        for: 3h
+        labels:
+          severity: critical
+          cluster: unfold
+          team: platform
+        annotations:
+          summary: "The latest restore drill {{ $labels.namespace }}/{{ $labels.cronjob }} did not pass"
+          description: "The drill could not archive its canary, recover a throwaway cluster from the object store, or read the canary back within its two hours. Until one passes, assume this database cannot be restored. The throwaway cluster is left in place to inspect. Runbook: unfold-cluster docs/runbooks/postgres-databases.md."
+      - alert: UnfoldPostgresRestoreDrillOverdue
+        expr: time() - (max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cluster="unfold",cronjob=~".+-restore-drill"}) or max by (namespace, cronjob) (kube_cronjob_created{cluster="unfold",cronjob=~".+-restore-drill"})) > 691200
+        for: 5m
+        labels:
+          severity: warning
+          cluster: unfold
+          team: platform
+        annotations:
+          summary: "No restore drill of {{ $labels.namespace }}/{{ $labels.cronjob }} has passed for {{ $value | humanizeDuration }}"
+          description: "The drill runs every Sunday. More than eight days without a pass means it failed, was suspended or did not start. Runbook: unfold-cluster docs/runbooks/postgres-databases.md."
+      - alert: UnfoldPostgresVolumeFilling
+        expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes{cluster="unfold",persistentvolumeclaim=~".+-db-[0-9]+(-wal)?"} / kubelet_volume_stats_capacity_bytes{cluster="unfold",persistentvolumeclaim=~".+-db-[0-9]+(-wal)?"}) > 0.7
+        for: 15m
+        labels:
+          severity: critical
+          cluster: unfold
+          team: platform
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full"
+          description: "A -wal volume grows when Postgres cannot archive to the object store: it keeps every segment until one is archived, and Postgres stops when the volume is full. Check the bucket, the keys and the barman-cloud sidecar's log. Runbook: unfold-cluster docs/runbooks/postgres-databases.md."
       - alert: UnfoldTetragonNotOnEveryNode
         expr: max by (daemonset) (kube_daemonset_status_desired_number_scheduled{cluster="unfold",namespace="kube-system",daemonset="tetragon"}) - max by (daemonset) (kube_daemonset_status_number_ready{cluster="unfold",namespace="kube-system",daemonset="tetragon"}) > 0
         for: 15m

@@ -63,21 +63,21 @@ What every database gets:
 - The namespace must carry `external-secrets.webgrip.io/openbao-homelab: allowed` when the backup
   component is used.
 
-## Backups: built, off until the bucket exists
+## Backups
 
 The backup component adds, per database: the plugin as WAL archiver on the Cluster, an
 `ObjectStore` that writes to `s3://<bucket>/<namespace>/<cluster>/`, a second `ObjectStore` with
 read-only credentials that only the drill uses, a daily `ScheduledBackup`, the egress rule to the
 store's name and nothing else, and the restore drill.
 
-It is **not included anywhere yet**, on purpose. The target RFC 0001 chose for CNPG backups, Hetzner
-Object Storage in Nuremberg with a scheduled copy to OVHcloud, does not exist, and a WAL archiver
-pointed at a missing bucket keeps every WAL segment on the volume until it fills. Include the
-component only after the bucket and both keys exist.
+Both staging databases include it: `ploeg-db` in `unfold-staging` and `litellm-db` in
+`litellm-staging`. The bucket and both keys must exist **before** a database includes the component:
+a WAL archiver pointed at a missing bucket keeps every WAL segment on the volume until it fills and
+Postgres stops. The scheduled copy to OVHcloud (RFC 0001) is not built.
 
-The writer key never deletes: there is no `retentionPolicy` on the ObjectStore. Expiry is a bucket
+The plugin never deletes: there is no `retentionPolicy` on the ObjectStore. Expiry is a bucket
 lifecycle rule (35 days keeps 30 days of restorable history with daily base backups), the same
-pattern as the etcd snapshots, so a stolen writer key cannot erase history. barman-cloud cannot
+pattern as the etcd snapshots, so the writer key can be denied deletes. barman-cloud cannot
 encrypt on the client; at Hetzner the copy relies on the provider, at OVH on `AES256` server-side
 encryption (RFC 0001, object storage).
 
@@ -90,9 +90,19 @@ encryption (RFC 0001, object storage).
 | Each database's two 10 GB volumes | about €0.88 a month |
 | The weekly drill's throwaway volumes | an hour a week, cents a month |
 
-The decision is RFC 0001 step 3's: order the object storage. Then, per provider, create a write key
-and a read-only key in its console (if the provider cannot scope a key to read-only, use a second
-key and say so in the PR), and seed them:
+The decision is RFC 0001 step 3's: order the object storage.
+
+### Turning backups on
+
+1. In the Hetzner Console, in the separate project ADR 0015 names for backups, create the bucket
+   `unfold-cnpg` in `nbg1`. The Console has no lifecycle rules; put the 35-day expiry on it through
+   the S3 API ([Hetzner](https://docs.hetzner.com/storage/object-storage/howto-protect-objects/manage-lifecycle/)).
+2. Create two S3 key pairs, a writer and a reader. Every pair reads and writes every bucket of its
+   project until a bucket policy narrows it, so also give the bucket a policy that denies the writer
+   `s3:DeleteObject` and denies the reader every write
+   ([Hetzner](https://docs.hetzner.com/storage/object-storage/faq/s3-credentials/)). Until that
+   policy exists, a stolen writer key can erase the history.
+3. Seed them from a homelab-cluster checkout:
 
 ```sh
 cd ~/projects/webgrip/homelab-cluster
@@ -101,6 +111,31 @@ just secret-set unfold-main/cnpg-backup/hetzner-nbg1-writer secret-access-key
 just secret-set unfold-main/cnpg-backup/hetzner-nbg1-reader access-key-id
 just secret-set unfold-main/cnpg-backup/hetzner-nbg1-reader secret-access-key
 ```
+
+4. Merge the pull request that includes the component. CloudNativePG restarts each database once to
+   add the sidecar, so ploegd and LiteLLM lose their database for under a minute.
+5. A database that already runs misses its first backup: the `ScheduledBackup` starts one at once,
+   before the restarted pod carries the sidecar, and it fails with `requested plugin is not
+   available`. The next one is at 02:00 UTC. To not wait for it:
+
+```sh
+kubectl -n unfold-staging create -f - <<'EOF'
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: ploeg-db-first
+spec:
+  cluster: {name: ploeg-db}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+EOF
+kubectl -n unfold-staging wait backup/ploeg-db-first --for=jsonpath='{.status.phase}'=completed --timeout=15m
+kubectl -n unfold-staging create job --from=cronjob/ploeg-db-restore-drill ploeg-db-restore-drill-first
+kubectl -n unfold-staging wait job/ploeg-db-restore-drill-first --for=condition=Complete --timeout=2h
+kubectl -n unfold-staging logs job/ploeg-db-restore-drill-first -c read-canary
+```
+
+   The last line must say `restore drill passed`. Do the same for `litellm-db` in `litellm-staging`.
 
 ## The restore drill and its canary
 
@@ -119,6 +154,15 @@ just secret-set unfold-main/cnpg-backup/hetzner-nbg1-reader secret-access-key
 A failed drill leaves `<cluster>-drill` in place to inspect, and the next run deletes it first. The
 drill holds `create` on Clusters and `get`, `watch` and `delete` on `<cluster>-drill` only.
 
-The failure signal is the Job: kube-state-metrics already ships `kube_job_status_failed` and
-`kube_cronjob_status_last_successful_time` to the homelab, and the alert on a failed or missing
-drill is added with the first database.
+Alerts, for every CronJob named `*-restore-drill` and every volume of a database named `*-db`:
+
+| Alert | Fires when |
+| --- | --- |
+| `UnfoldPostgresRestoreDrillFailed` | the latest scheduled drill has not passed three hours after it started |
+| `UnfoldPostgresRestoreDrillOverdue` | no drill has passed for eight days, also when none ever ran |
+| `UnfoldPostgresVolumeFilling` | a data or WAL volume is over 70% full; a filling WAL volume means archiving has stopped |
+
+## What these backups leave out
+
+Unfold keeps its own state in SQLite on the `unfold-data` volume. CloudNativePG does not see that
+volume, so nothing here backs it up.

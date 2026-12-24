@@ -242,7 +242,7 @@ Set up once, before the apply that creates the cluster:
 2. On the Garage: create the bucket `unfold-cluster-etcd` with a 30-day expiry lifecycle rule, one key with write only on it for the cluster (`ETCD_BACKUP_WRITE_*`), and one key with read only on it for the check (`ETCD_BACKUP_READ_ACCESS_KEY`, `ETCD_BACKUP_READ_SECRET_KEY`). The commands are in [the bootstrap checklist](docs/bootstrap-checklist.md#b3-garage-buckets-and-keys).
 3. After the first snapshot lands, set the variable `ETCD_BACKUP_CHECK` to `enabled` (`bao kv patch secret/unfold-cluster/vars ETCD_BACKUP_CHECK=enabled`, then the bridge's next run), run the check once normally and once with `corrupt`.
 
-Persistent volumes are not in these snapshots; the Hetzner volumes and CNPG backups get their own when the first stateful workload arrives.
+Persistent volumes are not in these snapshots. The Postgres databases have [their own backups and restore drill](docs/runbooks/postgres-databases.md#backups).
 
 ## Bootstrap secrets
 

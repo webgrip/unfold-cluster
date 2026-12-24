@@ -23,6 +23,7 @@ spec:
   dependsOn:
     - name: unfold-staging-namespaces
     - name: plugin-barman-cloud
+    - name: external-secrets-stores
   interval: 1h
   retryInterval: 2m
   timeout: 10m
@@ -48,6 +49,7 @@ spec:
   dependsOn:
     - name: unfold-staging-namespaces
     - name: plugin-barman-cloud
+    - name: external-secrets-stores
   interval: 1h
   retryInterval: 2m
   timeout: 10m

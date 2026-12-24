@@ -4,3 +4,5 @@ kind: Kustomization
 namespace: litellm-staging
 resources:
   - ../../../../platform/cloudnative-pg/cluster-template
+components:
+  - ../../../../platform/cloudnative-pg/cluster-template/backup
