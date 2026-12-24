@@ -4,3 +4,6 @@ kind: Kustomization
 namespace: unfold-staging
 resources:
   - ../../../platform/cloudnative-pg/cluster-template
+  - scaler-login.externalsecret.yaml
+patches:
+  - path: queue-readers.patch.yaml

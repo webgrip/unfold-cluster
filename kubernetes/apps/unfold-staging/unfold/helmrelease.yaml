@@ -37,6 +37,8 @@ spec:
               spec:
                 template:
                   metadata:
+                    annotations:
+                      ploeg.webgrip.dev/restarted-for: observer-grants
                     labels:
                       cnpg.webgrip.io/client: ploeg-db
                   spec:
@@ -48,15 +50,15 @@ spec:
                         value: unfold
                         effect: NoSchedule
           - target:
-              group: batch
-              kind: CronJob
+              group: keda.sh
+              kind: ScaledJob
               name: ploeg-worker-.*
             patch: |-
               - op: test
-                path: /spec/jobTemplate/spec/template/spec/volumes/0/name
+                path: /spec/jobTargetRef/template/spec/volumes/0/name
                 value: worker-bin
               - op: add
-                path: /spec/jobTemplate/spec/template/spec/volumes/0/emptyDir/sizeLimit
+                path: /spec/jobTargetRef/template/spec/volumes/0/emptyDir/sizeLimit
                 value: 256Mi
   values:
     mode: live
@@ -100,7 +102,7 @@ spec:
     workspaceNamespace: unfold-staging-workspaces
     createWorkspaceNamespace: false
     workspaceProvisioner: pod
-    workspacePodRuntimeClassName: gvisor
+    workspacePodRuntimeClassName: gvisor-runs
     workspaceTransport: pull
     workspaceStorageClass: hcloud-luks
     workspaceStorageSize: 10Gi
@@ -205,7 +207,7 @@ spec:
         workerAdmission:
           enabled: true
           runtimeClassNames:
-            - gvisor
+            - gvisor-runs
       nodeSelector:
         node.webgrip.io/pool: unfold
       networkPolicy:
@@ -294,12 +296,20 @@ spec:
               - ${UNFOLD_STAGING_CLICKUP_AGENT}
       executor:
         enabled: true
-        type: cronjob
+        type: keda
         namespace: unfold-staging-workers
         forge: forgejo
-        runtimeClassName: gvisor
+        runtimeClassName: gvisor-runs
         nodeSelector:
-          node.webgrip.io/pool: unfold
+          node.webgrip.io/pool: runs
+        scaler:
+          host: ploeg-db-rw.unfold-staging.svc.cluster.local
+          dbName: app
+          userName: ploeg_scaler
+          passwordSecret:
+            name: ploeg-scaler
+            key: password
+        finishedRunTtlSeconds: 600
         forgeTokenIsolation: proxy
         harnessOutputInLog: false
         runnerImage: ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.127@sha256:fbbf48aa2ba9c652d108c14ee525157a5fe614e074afd6571e8b87ea383d0ff6

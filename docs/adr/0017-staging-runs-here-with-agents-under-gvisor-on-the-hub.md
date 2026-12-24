@@ -93,3 +93,7 @@ On 2026-10-28 the owner decided: "Let's deploy unfold properly. staging.app.unfo
   ([unfold-production](../runbooks/unfold-production.md)). Its agents run on the `runs` pool
   ([ADR 0019](0019-production-agents-run-on-their-own-pool.md)), and staging's agents move there
   before production's database arrives on the hub.
+* 2026-12-24: Staging's agents leave the hub. Points 2 and 3 change: Runs and workspaces use the
+  RuntimeClass `gvisor-runs` and land on the `runs` pool, and KEDA starts a Run's pod instead of a
+  CronJob. ploegd, Unfold and the databases stay on the hub
+  ([after the move](../runbooks/unfold-staging.md#after-the-move-to-the-runs-pool)).

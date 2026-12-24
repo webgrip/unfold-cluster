@@ -1,0 +1,40 @@
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: keda-operator-staging-ploeg-queue
+  namespace: keda
+spec:
+  description: The KEDA operator counts the Runs that wait in staging's Ploeg database on 5432. It signs in as ploeg_scaler, which reads what ploeg_observer may read and no token, transcript or audit detail.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: keda-operator
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: unfold-staging
+            cnpg.io/cluster: ploeg-db
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ploeg-db-answers-keda
+  namespace: unfold-staging
+spec:
+  description: Ploeg's database answers the KEDA operator on 5432, beside the clients the cluster template admits.
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: ploeg-db
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: keda
+            app.kubernetes.io/name: keda-operator
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP

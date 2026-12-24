@@ -55,8 +55,8 @@ The backup keys are shared with staging and are in [postgres databases](postgres
 ## Going live, in this order
 
 1. **The pool.** Run an `infra` apply after the pull request that adds the `runs` pool is merged. It writes the pool's boot config and creates no server.
-2. **The node group.** Add `runs` (minimum 0, maximum 2, `cpx42`, `nbg1`) to `autoscalingGroups` in `kubernetes/platform/cluster-autoscaler/app/helmrelease.yaml`. Not before step 1: the autoscaler exits when a group has no boot config, and CI scaling stops with it.
-3. **Staging's agents leave the hub.** Set staging's `executor.runtimeClassName` and `workspacePodRuntimeClassName` to `gvisor-runs`, the executor's `nodeSelector` to `runs`, and its `type` to `keda`. This is also the first real test of the pool, on fixture data.
+2. **Staging's agents leave the hub.** Merge the pull request that gives the cluster-autoscaler its `runs` group (minimum 0, maximum 2, `cpx42`, `nbg1`) and moves staging's Runs and workspaces to `gvisor-runs`. Not before step 1: the autoscaler exits when a group has no boot config, and CI scaling stops with it.
+3. **Prove the pool on fixture data.** [One Run on staging](unfold-staging.md#after-the-move-to-the-runs-pool) boots a server, finishes on it and leaves none behind.
 4. **Backups.** The bucket and both keys exist, and staging's first restore drill passed.
 5. **Secrets.** The four above.
 6. **Values in `ks.yaml`.** The ClickUp Workspace, List and member, and the GitHub App's id and login (`<app>[bot]`, in quotes) replace the placeholders.
@@ -64,7 +64,7 @@ The backup keys are shared with staging and are in [postgres databases](postgres
 8. **The public name.** A tunnel, its DNS record and an Access application for `app.unfoldhq.dev` in `infra/`, and `cloudflared` in a namespace `unfold-production-edge`, as [staging's edge](unfold-staging-edge.md) has them. The network policies already admit that namespace.
 9. **Turn it on.** Add `../../apps/unfold-production` to `kubernetes/clusters/main/kustomization.yaml`.
 10. **The GitHub webhook.** On the target repository, to `https://app.unfoldhq.dev/webhooks/forge/github`, content type JSON, for pull requests, pull request reviews, check runs and statuses. Its secret is generated in the cluster and takes the break-glass kubeconfig to read: `kubectl -n unfold-production get secret ploeg-forge-webhook -o jsonpath='{.data.PLOEG_GITHUB_FORGE_SECRET}' | base64 -d`.
-11. **Prove it.** One ticket on the List becomes a pull request. Check the node: `kubectl -n unfold-production-workers get pods -o wide` shows the Run on an `unfold-runs` server and the gateway on `unfold-app-1`.
+11. **Prove it.** One ticket on the List becomes a pull request. Check the node: `kubectl -n unfold-production-workers get pods -o wide` shows the Run on an `unfold-runs` server and the gateway on `unfold-app-1`. When no Run starts, look at KEDA's access first: `kubectl -n unfold-production logs deploy/ploeg | grep ploeg_observer` must say `grants applied`; `role absent` means ploegd started before the database had the role, and a restart fixes it.
 
 Memory is not in the way. Production requests 2.0 GiB on the hub and staging 2.1 GiB, of the 7.08 GiB a CX33 can give, once no agent runs there.
 

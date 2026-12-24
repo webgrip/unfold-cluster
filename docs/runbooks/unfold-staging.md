@@ -1,18 +1,18 @@
 # Unfold staging
 
-Unfold staging runs in this cluster at `https://staging-app.unfoldhq.dev`, public through a Cloudflare Tunnel, with its agents under gVisor on the hub node. The decision and its accepted risks are [ADR 0017](../adr/0017-staging-runs-here-with-agents-under-gvisor-on-the-hub.md). Everything is in `kubernetes/apps/unfold-staging/`.
+Unfold staging runs in this cluster at `https://staging-app.unfoldhq.dev`, public through a Cloudflare Tunnel, with its agents under gVisor on servers of their own. The decision and its accepted risks are [ADR 0017](../adr/0017-staging-runs-here-with-agents-under-gvisor-on-the-hub.md). Everything is in `kubernetes/apps/unfold-staging/`.
 
 ## What runs where
 
 | Namespace | What | Placement |
 | --- | --- | --- |
 | `unfold-staging` | The `unfold` HelmRelease (`oci://ghcr.io/unfold-hq/charts/unfold`, pinned by digest; it pins `ghcr.io/unfold-hq/unfold`, `ghcr.io/unfold-hq/unfold-agent` and the Ploeg chart it was tested with by digest, [image signatures](image-signatures.md#keyless-unfold-hq-releases)): the Unfold workbench and ploegd, with Ploeg's executor off; `ploeg-db` (CNPG, one instance, database `app`, owner `ploeg`); `authentik-relay` | hub (`node.webgrip.io/pool=unfold`) |
-| `unfold-staging-workspaces` | Unfold's agent workspaces, one pod each, `runtimeClassName: gvisor`; labelled `ploeg.webgrip.dev/isolation-class: hardened`, so `sandboxed-workloads` refuses any pod without gVisor and with a mounted token | hub, through the `gvisor` RuntimeClass |
-| `unfold-staging-workers` | Ploeg's worker CronJobs (`executor.namespace`), `runtimeClassName: gvisor`, labelled `ploeg.webgrip.dev/isolation-class: hardened` | hub, through the `gvisor` RuntimeClass |
+| `unfold-staging-workspaces` | Unfold's agent workspaces, one pod each, `runtimeClassName: gvisor-runs`; labelled `ploeg.webgrip.dev/isolation-class: hardened`, so `sandboxed-workloads` refuses any pod without gVisor and with a mounted token | `runs` pool, through the `gvisor-runs` RuntimeClass |
+| `unfold-staging-workers` | Ploeg's Run pods (`executor.namespace`), started by KEDA when a Run waits, `runtimeClassName: gvisor-runs`, labelled `ploeg.webgrip.dev/isolation-class: hardened` | `runs` pool, through the `gvisor-runs` RuntimeClass |
 | `litellm-staging` | LiteLLM (`ghcr.io/berriai/litellm-non_root`, app-template chart) with staging's own provider keys and budgets; `litellm-db` (CNPG) | hub |
 | `unfold-staging-edge` | `cloudflared`, two replicas, the tunnel connector | hub |
 
-Flux applies them in this order: `unfold-staging-namespaces`, then `unfold-staging-ploeg-db` and `litellm-staging-db` (after `plugin-barman-cloud`), `unfold-staging-workspaces`, `litellm-staging`, `unfold-staging` and `unfold-staging-edge` (after `external-secrets-stores`). The databases have no backup: the backup component waits for the object storage bucket ([postgres databases](postgres-databases.md#backups-built-off-until-the-bucket-exists)).
+Flux applies them in this order: `unfold-staging-namespaces`, then `unfold-staging-ploeg-db` and `litellm-staging-db` (after `plugin-barman-cloud`), `unfold-staging-scaler` (after `keda`), `unfold-staging-workers`, `unfold-staging-workspaces`, `litellm-staging`, `unfold-staging` and `unfold-staging-edge` (after `external-secrets-stores`). The databases have no backup: the backup component waits for the object storage bucket ([postgres databases](postgres-databases.md#backups-built-off-until-the-bucket-exists)).
 
 A `LimitRange` in `unfold-staging` and in `unfold-staging-workspaces` gives every container without one an ephemeral-storage limit, because Unfold creates workspace pods without one and `resource-limits` refuses those.
 
@@ -152,6 +152,7 @@ Every namespace starts from the cluster's default deny ([egress by name](egress-
 | `cloudflared` | Unfold | 4080 | every path but `/webhooks/` |
 | `cloudflared` | ploegd | 8080, **`POST /webhooks/.*` only** (Cilium's L7 rule) | tracker and forge webhooks |
 | Unfold | ploegd 8080, LiteLLM 4000, the Kubernetes API, `authentik-relay` 3128, `forgejo.webgrip.dev` 443, `api.clickup.com` 443 | | the workbench creates workspace pods, reads the repositories and the board, and signs people in |
+| KEDA (`keda`) | `ploeg-db` 5432 | | counts the Runs that wait |
 | ploegd | `ploeg-db` 5432, LiteLLM 4000, `forgejo.webgrip.dev` 443, `api.clickup.com` 443 | | the chart's own NetworkPolicy plus `ploegd` |
 | `authentik-relay` | `unfold-gateway.webgrip.dev` | 443 | the homelab gateway, `tag:hub` only on the tailnet; it forwards `authentik.webgrip.dev` |
 | `clickup-webhook` job | the Kubernetes API, `api.clickup.com` 443 | | registers staging's ClickUp webhook and stores its secret |
@@ -165,30 +166,40 @@ Ploeg's chart renders its own default-deny NetworkPolicies, which profile P1 req
 
 ## Turning Ploeg's executor on
 
-The executor (`ploeg.executor`) is type `cronjob`, so each Team's Roles poll for work every two minutes and KEDA plays no part; team `staging` with a builder and a reviewer on `webgrip/ploeg-bench-world`, branch `staging/smoke`; `runtimeClassName: gvisor`, both credential proxies, and `security.workerAdmission` admitting only `gvisor`.
+The executor (`ploeg.executor`) is type `keda`: every 30 seconds KEDA counts the Runs that wait in `ploeg-db`, and starts one pod for each. It signs in as `ploeg_scaler`, a login the database generates, which reads what `ploeg_observer` may read and no token, transcript or audit detail. A pod that polls would keep a server of the `runs` pool up all day. Team `staging` with a builder and a reviewer on `webgrip/ploeg-bench-world`, branch `staging/smoke`; `runtimeClassName: gvisor-runs`, both credential proxies, and `security.workerAdmission` admitting only `gvisor-runs`.
 
 The workers render into their own namespace, `unfold-staging-workers` (`executor.namespace`), labelled `ploeg.webgrip.dev/isolation-class: hardened`, so `sandboxed-workloads` refuses a worker without gVisor or with a mounted token. ploegd and its Secrets stay in `unfold-staging`. The Flux Kustomization `unfold-staging-workers` (`kubernetes/apps/unfold-staging/workers/`) gives the namespace what its pods read:
 
 | Secret | From |
 | --- | --- |
 | `agent-builder-token`, `agent-reader-token` | OpenBao `unfold-main/staging/forgejo`, like their copies in `unfold-staging` |
-| `ploeg-worker-bootstrap` (`staging--builder`, `staging--reviewer`) | the `registry.json` of `unfold-staging`'s `ploeg-worker-bootstrap`, read through the SecretStore `unfold-staging` as `ploeg-bootstrap-reader`, which may get that one Secret |
+| `ploeg-worker-bootstrap` (`staging--builder`, `staging--reviewer`) | the `registry.json` of `unfold-staging`'s `ploeg-worker-bootstrap`, read through the SecretStore `unfold-staging` as `ploeg-bootstrap-reader`, which may get that Secret and `ploeg-scaler` |
+| `ploeg-scaler` | its namesake in `unfold-staging`, the password KEDA reads the queue with |
 
 The chart's worker NetworkPolicy reaches ploegd, staging's LiteLLM and DNS; the CiliumNetworkPolicy `ploeg-worker` there adds Forgejo by name. The chart's DNS rule has no name filter, so the workers' lookups are not narrowed the way the workspaces' are; that needs an option in Ploeg's chart.
 
 A connection needs both sides. The chart opens the workers' way out; the `litellm` CiliumNetworkPolicy names their namespace for the way in. `scripts/check-worker-model-path.sh` (workflow `worker-model-path-check`) fails when the namespace in `executor.namespace` and the one LiteLLM admits are not the same.
 
-A post-renderer on the HelmRelease gives each worker CronJob's `worker-bin` volume a 256Mi `sizeLimit`, which `resource-limits` demands and Ploeg's chart does not set; its `test` step fails the release if the chart moves that volume.
+A post-renderer on the HelmRelease gives each worker ScaledJob's `worker-bin` volume a 256Mi `sizeLimit`, which `resource-limits` demands and Ploeg's chart does not set; its `test` step fails the release if the chart moves that volume.
 
 Ploeg finds pull request merges by itself every 10 minutes, so staging needs no Forgejo webhook.
 
 The executor is on. Its Runs use Ploeg's own agent image, `ghcr.io/ploeg-hq/agent-runner` (Ploeg ADR-0200), pinned by tag and digest in `executor.runnerImage`; `pinned-approved-images` admits that repository. The worker reaches the harness launcher over the pod's loopback with a per-pod token (Ploeg ADR-0201, from Ploeg 0.2.0-rc.127), because under gVisor the Unix socket it used before did not reach across containers; keep the agent image and the Ploeg chart Unfold ships on the same Ploeg release. To stop all Runs, set `executor.enabled: false` in a pull request.
 
+### After the move to the `runs` pool
+
+Agents run on servers the cluster-autoscaler adds for them (at most two CPX42, €0.1122 an hour each) and removes about ten minutes after the last agent ends. The first Run after a quiet period waits about five minutes.
+
+1. `kubectl -n unfold-staging logs deploy/ploeg | grep ploeg_observer` says `grants applied`. When it says `role absent`, ploegd started before the database had the role: restart it with `kubectl -n unfold-staging rollout restart deploy/ploeg`. Until then KEDA cannot read the queue and no Run starts, without an error anywhere in Ploeg.
+2. `kubectl -n unfold-staging-workers get scaledjobs` shows both Roles `READY True`.
+3. Assign one ticket on the List *Staging fixture* to the bot. `kubectl get nodes -l node.webgrip.io/pool=runs` shows one server, and `kubectl -n unfold-staging-workers get pods -o wide` shows the Run on it.
+4. Ten to fifteen minutes after the Run that server is gone.
+
 ## Checks
 
 From [ADR 0017's confirmation](../adr/0017-staging-runs-here-with-agents-under-gvisor-on-the-hub.md#confirmation):
 
-* A pod in `unfold-staging-workspaces` without `runtimeClassName: gvisor` is refused by `sandboxed-workloads`:
+* A pod in `unfold-staging-workspaces` without `runtimeClassName: gvisor-runs` or `gvisor` is refused by `sandboxed-workloads`:
 
   ```sh
   kubectl -n unfold-staging-workspaces run probe --image=ghcr.io/unfold-hq/unfold-agent:0.4.0-rc.132@sha256:7c8bb8f4028a0648b8c8805546736939044aa8a1a484b760c29c6fedb4a88b24 --dry-run=server

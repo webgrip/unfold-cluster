@@ -22,6 +22,7 @@ metadata:
 spec:
   dependsOn:
     - name: unfold-staging-namespaces
+    - name: external-secrets-stores
     - name: plugin-barman-cloud
   interval: 1h
   retryInterval: 2m
@@ -38,6 +39,24 @@ spec:
       CNPG_NAMESPACE: unfold-staging
       CNPG_DATABASE: app
       CNPG_OWNER: ploeg
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: unfold-staging-scaler
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: keda
+    - name: unfold-staging-namespaces
+  interval: 1h
+  retryInterval: 2m
+  path: ./kubernetes/apps/unfold-staging/scaler
+  prune: true
+  wait: false
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -127,6 +146,8 @@ spec:
   dependsOn:
     - name: external-secrets-stores
     - name: unfold-staging-ploeg-db
+    - name: unfold-staging-scaler
+    - name: unfold-staging-workers
     - name: unfold-staging-workspaces
   interval: 1h
   retryInterval: 2m

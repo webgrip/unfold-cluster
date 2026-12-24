@@ -248,12 +248,16 @@ write_admission_input() {
 }
 
 expect_problem() {
-  local description="$1" expected="$2" file="$3" edit="$4"
+  local description="$1" expected="$2"
+  shift 2
   local tree="${work_dir}/mutant" found
   rm -rf "${tree}"
   mkdir -p "${tree}"
   cp -R "${repo_root}/kubernetes" "${tree}/kubernetes"
-  yq -i "${edit}" "${tree}/${file}"
+  while (( $# > 0 )); do
+    yq -i "$2" "${tree}/$1"
+    shift 2
+  done
   found="$(problems_in "${tree}" "${work_dir}/mutant.json" 2>/dev/null)"
   if grep -qF "${expected}" <<<"${found}"; then
     echo "ok    mutation: ${description}"
@@ -278,9 +282,12 @@ run_mutations() {
     "${release}" '.spec.values.workspacePodRuntimeClassName = "gvisor"'
   expect_problem "databases on the agents' pool" "Cluster/ploeg-db does not select the hub pool" \
     kubernetes/platform/cloudnative-pg/cluster-template/cluster.yaml '.spec.affinity.nodeSelector["node.webgrip.io/pool"] = "runs"'
-  expect_problem "going live while staging's Runs are on the hub" "staging Runs still share the hub" "${main_cluster}" "${wire}"
-  expect_problem "going live while staging's workspaces are on the hub" "staging workspaces still share the hub" "${main_cluster}" "${wire}"
-  expect_problem "going live without a runs group" "the cluster-autoscaler has no runs group" "${main_cluster}" "${wire}"
+  expect_problem "going live while staging's Runs are on the hub" "staging Runs still share the hub" \
+    "${main_cluster}" "${wire}" "${staging_release}" '.spec.values.ploeg.executor.runtimeClassName = "gvisor"'
+  expect_problem "going live while staging's workspaces are on the hub" "staging workspaces still share the hub" \
+    "${main_cluster}" "${wire}" "${staging_release}" '.spec.values.workspacePodRuntimeClassName = "gvisor"'
+  expect_problem "going live without a runs group" "the cluster-autoscaler has no runs group" \
+    "${main_cluster}" "${wire}" "${autoscaler_release}" 'del(.spec.values.autoscalingGroups[] | select(.name == "runs"))'
   expect_problem "going live with placeholders" "UNFOLD_PRODUCTION_CLICKUP_LIST_ID still holds its placeholder" "${main_cluster}" "${wire}"
 }
 

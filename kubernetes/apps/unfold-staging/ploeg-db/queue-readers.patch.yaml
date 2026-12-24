@@ -1,0 +1,18 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: ${CNPG_CLUSTER}
+spec:
+  managed:
+    roles:
+      - name: ploeg_observer
+        ensure: present
+        login: false
+      - name: ploeg_scaler
+        ensure: present
+        login: true
+        inRoles:
+          - ploeg_observer
+        passwordSecret:
+          name: ploeg-scaler
