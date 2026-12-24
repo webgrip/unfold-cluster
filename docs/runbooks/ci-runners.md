@@ -223,7 +223,7 @@ A second ScaledJob, `forgejo-check-runner`, serves `runs-on: unfold-check`: this
 | --- | --- | --- |
 | Steps run in | `node:24` with the job's own BuildKit | `forgejo.webgrip.dev/webgrip/infra-runner`, the toolchain the checks ran in as `container:` on the homelab: OpenTofu, age, etcd, node, bash, GNU coreutils, curl, git, jq |
 | Zot push credential | mounted | none |
-| Egress beyond Forgejo and Zot | none | the check scripts' tool downloads: `github.com` and its release CDNs, `dl.k8s.io` and `cdn.dl.k8s.io`, `helm.cilium.io` (policy `forgejo-check-runner`) |
+| Egress beyond Forgejo and Zot | none | the check scripts' tool downloads: `github.com` and its release CDNs, `dl.k8s.io` and `cdn.dl.k8s.io`, `helm.cilium.io`, `get.helm.sh` (policy `forgejo-check-runner`) |
 
 The image comes from Forgejo's registry because this cluster cannot reach Harbor; the infrastructure release copies each `infra-runner` release there with its signature. KEDA counts waiting jobs at `/waiting-jobs/unfold-check` on the same homelab endpoint. A host a moved check needs is added to `check-networkpolicy.yaml` in its own rule, named in the description, and listed in [external dependencies](../architecture/external-dependencies.md).
 

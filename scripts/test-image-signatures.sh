@@ -28,7 +28,10 @@ tests/image-signatures/ pass it by digest and fail it by tag alone, and fail
 once the policy trusts ploeg-hq/ploeg's release workflow instead. A copy of the
 policy that matches ghcr.io/ploeg-hq/* and trusts that workflow must admit a
 ploegd release signed that way; the policy itself must refuse that image as
-signed by someone else, and must refuse it by tag alone.
+signed by someone else, and must refuse it by tag alone. The ploeg-hq policy
+trusts ploeg-hq/ploeg's release workflow: the ploegd, ploeg-worker and
+agent-runner releases in tests/image-signatures/ pass it by digest, an unsigned
+one fails, and all of them fail once it trusts another workflow.
 
   --mutation-test  also neutralise each policy (its validation becomes true
                    and required becomes false) and require every refused case,
@@ -47,9 +50,11 @@ readonly fixture_dir="${repo_root}/tests/image-signatures"
 readonly public_policy="${policy_dir}/webgrip-image-signatures.yaml"
 readonly zot_policy="${policy_dir}/webgrip-image-signatures-zot.yaml"
 readonly unfold_hq_policy="${policy_dir}/unfold-hq-image-signatures.yaml"
+readonly ploeg_hq_policy="${policy_dir}/ploeg-hq-image-signatures.yaml"
 readonly keyless_signed_image="ghcr.io/ploeg-hq/ploegd@sha256:3ef1912b91ca7edef845b471ed44c7aba10f8aed31cdb87e59d8bd4a4ae528e0"
 readonly keyless_signed_tag="ghcr.io/ploeg-hq/ploegd:0.2.0-rc.104"
 readonly keyless_signer_sed_escaped='^https://github\\.com/ploeg-hq/ploeg/\\.github/workflows/release\\.yml@refs/heads/development$'
+readonly another_workflow_sed_escaped='^https://github\\.com/ploeg-hq/ploeg/\\.github/workflows/ci\\.yml@refs/heads/development$'
 readonly zot_address="zot.zot.svc.cluster.local:5000"
 
 # renovate: datasource=github-releases depName=kyverno/kyverno
@@ -184,7 +189,7 @@ fixtures_named() {
 
 check_real_registry() {
   local policy_set="${work_dir}/policies.yaml" fixture
-  cat "${public_policy}" "${zot_policy}" "${unfold_hq_policy}" >"${policy_set}"
+  cat "${public_policy}" "${zot_policy}" "${unfold_hq_policy}" "${ploeg_hq_policy}" >"${policy_set}"
   [ -n "$(fixtures_named refused)" ] && [ -n "$(fixtures_named admitted)" ] \
     || record_failure "tests/image-signatures needs at least one refused-*.yaml and one admitted-*.yaml"
   while read -r fixture; do
@@ -266,6 +271,9 @@ check_keyless() {
   sed -E "s|^( *subjectRegExp: ).*$|\\1'${keyless_signer_sed_escaped}'|" "${unfold_hq_policy}" >"${work_dir}/unfold-hq-other-signer.yaml"
   expect fail "${work_dir}/unfold-hq-other-signer.yaml" "${fixture_dir}/admitted-keyless-signed-unfold-hq-images.yaml" \
     "keyless, the released unfold-hq images under a policy that trusts another workflow"
+  sed -E "s|^( *subjectRegExp: ).*$|\\1'${another_workflow_sed_escaped}'|" "${ploeg_hq_policy}" >"${work_dir}/ploeg-hq-other-signer.yaml"
+  expect fail "${work_dir}/ploeg-hq-other-signer.yaml" "${fixture_dir}/admitted-keyless-signed-ploeg-hq-images.yaml" \
+    "keyless, the released ploeg-hq images under a policy that trusts another workflow"
 }
 
 check_throwaway_registry() {
@@ -310,6 +318,12 @@ mutation_cases() {
   neutralised "${work_dir}/unfold-hq-other-signer.yaml" >"${work_dir}/unfold-hq-other-signer-neutralised.yaml"
   expect pass "${work_dir}/unfold-hq-other-signer-neutralised.yaml" "${fixture_dir}/admitted-keyless-signed-unfold-hq-images.yaml" \
     "mutation, neutralised unfold-hq policy that trusts another workflow"
+  neutralised "${ploeg_hq_policy}" >"${work_dir}/ploeg-hq-neutralised.yaml"
+  expect pass "${work_dir}/ploeg-hq-neutralised.yaml" "${fixture_dir}/refused-unsigned-ploeg-hq-image.yaml" \
+    "mutation, neutralised ploeg-hq policy, unsigned"
+  neutralised "${work_dir}/ploeg-hq-other-signer.yaml" >"${work_dir}/ploeg-hq-other-signer-neutralised.yaml"
+  expect pass "${work_dir}/ploeg-hq-other-signer-neutralised.yaml" "${fixture_dir}/admitted-keyless-signed-ploeg-hq-images.yaml" \
+    "mutation, neutralised ploeg-hq policy that trusts another workflow"
 
   without_expression_gate "${public_policy}" >"${work_dir}/public-required-only.yaml"
   without_required_gate "${public_policy}" >"${work_dir}/public-expression-only.yaml"
@@ -335,4 +349,4 @@ if [ "${#failures[@]}" -gt 0 ]; then
   echo "${#failures[@]} image signature check(s) failed" >&2
   exit 1
 fi
-echo "every webgrip and unfold-hq image is judged by its signature: signed passes, unsigned and wrongly signed fail"
+echo "every webgrip, unfold-hq and ploeg-hq image is judged by its signature: signed passes, unsigned and wrongly signed fail"

@@ -68,9 +68,10 @@ mock_provider "external" {
 }
 
 variables {
-  state_passphrase     = "mock-passphrase-of-at-least-thirty-two-characters"
-  admin_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockOwnerKey owner"
-  admin_cidrs          = ["203.0.113.7/32"]
+  state_passphrase        = "mock-passphrase-of-at-least-thirty-two-characters"
+  admin_ssh_public_key    = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockOwnerKey owner"
+  admin_cidrs             = ["203.0.113.7/32"]
+  autoscaled_worker_pools = ["ci"]
   worker_pools = {
     unfold = {
       server_type = "cx33"

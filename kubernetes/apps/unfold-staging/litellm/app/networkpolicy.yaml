@@ -4,7 +4,7 @@ kind: CiliumNetworkPolicy
 metadata:
   name: litellm
 spec:
-  description: Staging's LiteLLM answers on 4000 to Unfold, ploegd and Ploeg's worker pods in unfold-staging and to the agent workspaces. It reaches its own database and the two model providers by name, and nothing else; its lookups go through Cilium's DNS proxy so the FQDN rule learns the providers' addresses.
+  description: Staging's LiteLLM answers on 4000 to Unfold and ploegd in unfold-staging, to Ploeg's worker pods in unfold-staging-workers and to the agent workspaces. It reaches its own database and the two model providers by name, and nothing else; its lookups go through Cilium's DNS proxy so the FQDN rule learns the providers' addresses.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: litellm
@@ -17,7 +17,7 @@ spec:
             k8s:io.kubernetes.pod.namespace: unfold-staging
             app.kubernetes.io/name: ploeg
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: unfold-staging
+            k8s:io.kubernetes.pod.namespace: unfold-staging-workers
             app.kubernetes.io/name: ploeg-worker
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: unfold-staging-workspaces

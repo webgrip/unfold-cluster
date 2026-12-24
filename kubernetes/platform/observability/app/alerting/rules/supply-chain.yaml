@@ -67,7 +67,7 @@ groups:
           max by (namespace, pod, container, image_spec) (
             kube_pod_container_status_waiting_reason{cluster="unfold", reason=~"ErrImagePull|ImagePullBackOff"}
             * on (cluster, namespace, pod, container) group_left (image_spec)
-            kube_pod_container_info{cluster="unfold", image_spec=~"(ghcr\\.io|forgejo\\.webgrip\\.dev)/webgrip/.+|ghcr\\.io/unfold-hq/.+"}
+            kube_pod_container_info{cluster="unfold", image_spec=~"(ghcr\\.io|forgejo\\.webgrip\\.dev)/webgrip/.+|ghcr\\.io/(unfold-hq|ploeg-hq)/.+"}
           ) > 0
         for: 10m
         labels:
@@ -76,11 +76,11 @@ groups:
           team: platform
         annotations:
           summary: "A webgrip image cannot be pulled in {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }})"
-          description: "Every node verifies webgrip images against the cosign-webgrip key, and unfold-hq images keyless against the unfold-hq/unfold release workflow, when it pulls them (Talos ImageVerificationConfig, infra/image-verification.tf) and refuses one without a valid signature. The pod's events say which: 'failed to verify image' is a missing or wrong signature; anything else is the registry, the tag or the pull credential. Image: {{ $labels.image_spec }}. Runbook: unfold-cluster docs/runbooks/image-signatures.md."
+          description: "Every node verifies webgrip images against the cosign-webgrip key, and unfold-hq and ploeg-hq images keyless against their own release workflow, when it pulls them (Talos ImageVerificationConfig, infra/image-verification.tf) and refuses one without a valid signature. The pod's events say which: 'failed to verify image' is a missing or wrong signature; anything else is the registry, the tag or the pull credential. Image: {{ $labels.image_spec }}. Runbook: unfold-cluster docs/runbooks/image-signatures.md."
       - alert: UnfoldUnsignedWebgripImage
         expr: |
           sum by (policy_name, resource_namespace) (
-            increase(kyverno_image_validating_policy_results_total{cluster="unfold", policy_name=~"(webgrip|unfold-hq)-image-signatures.*", result=~"fail|error"}[1h])
+            increase(kyverno_image_validating_policy_results_total{cluster="unfold", policy_name=~"(webgrip|unfold-hq|ploeg-hq)-image-signatures.*", result=~"fail|error"}[1h])
           ) > 0
         for: 0m
         labels:
@@ -89,7 +89,7 @@ groups:
           team: platform
         annotations:
           summary: "An image without the cosign signature its policy requires was admitted in {{ $labels.resource_namespace }} ({{ $labels.policy_name }})"
-          description: "The signature policy runs in Audit: it reports and lets the pod start. Find the pod in the Warn line of the client that applied it (Flux shows it in its events), or in the Kyverno admission controller's log; there are no PolicyReports since 2026-10-26. A webgrip image must be signed by the OpenBao Transit key cosign-webgrip, and an unfold-hq image keyless by the unfold-hq/unfold release workflow, before it runs on Unfold; until every such image here passes, the policy cannot move to Deny. Runbook: unfold-cluster docs/runbooks/image-signatures.md."
+          description: "The signature policy runs in Audit: it reports and lets the pod start. Find the pod in the Warn line of the client that applied it (Flux shows it in its events), or in the Kyverno admission controller's log; there are no PolicyReports since 2026-10-26. A webgrip image must be signed by the OpenBao Transit key cosign-webgrip, and an unfold-hq or ploeg-hq image keyless by its own release workflow, before it runs on Unfold; until every such image here passes, the policy cannot move to Deny. Runbook: unfold-cluster docs/runbooks/image-signatures.md."
       - alert: UnfoldSignatureWebhookAbsent
         expr: |
           (sum(up{cluster="unfold", job="kyverno", component="admission-controller"}) or vector(0)) == 0
