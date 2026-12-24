@@ -45,6 +45,27 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
+  name: unfold-staging-workers
+  labels:
+    ploeg.webgrip.dev/isolation-class: hardened
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: unfold-production-workers
+  labels:
+    ploeg.webgrip.dev/isolation-class: hardened
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: unfold-production-workspaces
+  labels:
+    ploeg.webgrip.dev/isolation-class: hardened
+---
+apiVersion: v1
+kind: Namespace
+metadata:
   name: sandbox-probes
   labels:
     pod-security.kubernetes.io/enforce: restricted
@@ -54,6 +75,20 @@ kind: RuntimeClass
 metadata:
   name: gvisor
 handler: runsc
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor-runs
+handler: runsc
+scheduling:
+  nodeSelector:
+    node.webgrip.io/pool: runs
+  tolerations:
+    - key: node.webgrip.io/pool
+      operator: Equal
+      value: runs
+      effect: NoSchedule
 ---
 apiVersion: node.k8s.io/v1
 kind: RuntimeClass
