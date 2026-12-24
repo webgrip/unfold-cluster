@@ -170,6 +170,7 @@ at its row.
 | `ntfy.webgrip.dev` | E14, E15 |
 | `grafana.ops.unfoldhq.dev`, `query.ops.unfoldhq.dev` | E13, E27, E33: the cluster's own Grafana and its read-only query endpoint behind the ops Gateway; the homelab Grafana reads `query` over the tailnet |
 | `staging-app.unfoldhq.dev` | E27: Unfold staging's public name, served by the Cloudflare Tunnel ([unfold-staging](../runbooks/unfold-staging.md)) |
+| `app.unfoldhq.dev` | E27: Unfold production's public name, not served yet ([unfold-production](../runbooks/unfold-production.md)) |
 | `region1.v2.argotunnel.com`, `region2.v2.argotunnel.com`, `*.v2.argotunnel.com` | E27: the tunnel edge staging's `cloudflared` dials out to |
 | `api.clickup.com` | E48: staging's ploegd and Unfold read and write the *Staging fixture* List |
 | `api.fireworks.ai`, `inference.hetzner.com` | E44: staging's LiteLLM |

@@ -1,0 +1,35 @@
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ploeg-credential-gateway
+spec:
+  description: Adds to the chart's NetworkPolicy for the credential gateway the two destinations it cannot express. GitHub over HTTPS by name is where it clones and pushes for a Run. The Kubernetes API tells it which address belongs to which Run's pod. A Run's own pod reaches this gateway and DNS, and holds no credential.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ploeg-credential-gateway
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "**.cluster.local"
+              - matchName: github.com
+              - matchName: api.github.com
+    - toEntities:
+        - kube-apiserver
+    - toFQDNs:
+        - matchName: github.com
+        - matchName: api.github.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

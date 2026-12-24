@@ -1,0 +1,395 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: unfold
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: unfold
+  interval: 10m
+  timeout: 15m
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+      remediateLastFailure: true
+  test:
+    enable: true
+    timeout: 5m
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: ploeg
+            patch: |-
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: ploeg
+              spec:
+                template:
+                  metadata:
+                    labels:
+                      cnpg.webgrip.io/client: ploeg-db
+                  spec:
+                    priorityClassName: hub-critical
+                    enableServiceLinks: false
+                    tolerations:
+                      - key: node.webgrip.io/pool
+                        operator: Equal
+                        value: unfold
+                        effect: NoSchedule
+          - target:
+              group: keda.sh
+              kind: ScaledJob
+              name: ploeg-worker-.*
+            patch: |-
+              - op: test
+                path: /spec/jobTargetRef/template/spec/volumes/0/name
+                value: worker-bin
+              - op: add
+                path: /spec/jobTargetRef/template/spec/volumes/0/emptyDir/sizeLimit
+                value: 256Mi
+  values:
+    mode: live
+    baseUrl: https://${UNFOLD_PRODUCTION_HOSTNAME}
+    credentialsSecret: unfold-credentials
+    auth:
+      localLogin: false
+    priorityClassName: hub-critical
+    nodeSelector:
+      node.webgrip.io/pool: unfold
+    tolerations:
+      - key: node.webgrip.io/pool
+        operator: Equal
+        value: unfold
+        effect: NoSchedule
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+        ephemeral-storage: 512Mi
+    storeKey:
+      existingSecret: unfold-store-key
+      secretKey: key
+      allowFileOnDataVolume: false
+    storage:
+      className: hcloud-luks
+      size: 10Gi
+    errorReports:
+      environment: production
+    extraEnv:
+      - name: UNFOLD_TASK_CLICKUP_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: clickup-bot
+            key: CLICKUP_API_TOKEN
+      - name: NODE_USE_ENV_PROXY
+        value: "1"
+      - name: HTTPS_PROXY
+        value: http://authentik-relay.unfold-production.svc.cluster.local:3128
+      - name: NO_PROXY
+        value: localhost,127.0.0.1,.svc,.cluster.local,github.com,api.github.com,api.clickup.com,10.66.0.0/16,10.65.0.0/16
+    workspaceNamespace: unfold-production-workspaces
+    createWorkspaceNamespace: false
+    workspaceProvisioner: pod
+    workspacePodRuntimeClassName: gvisor-runs
+    workspaceTransport: pull
+    workspaceStorageClass: hcloud-luks
+    workspaceStorageSize: 10Gi
+    workspaceCpu: "1"
+    workspaceMemory: 2Gi
+    workspaceCpuRequest: 250m
+    workspaceMemoryRequest: 1Gi
+    workspaceRetentionDays: 3
+    workspaceEgress:
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: unfold-production
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: unfold
+        ports:
+          - protocol: TCP
+            port: 4080
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: litellm-production
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: litellm
+        ports:
+          - protocol: TCP
+            port: 4000
+    delivery:
+      enabled: false
+    decider:
+      enabled: false
+    config:
+      auth:
+        oidc:
+          issuer: https://authentik.webgrip.dev/application/o/unfold-production/
+          clientId: unfold-production
+          displayName: Homelab login
+          scopes:
+            - openid
+            - email
+            - profile
+            - groups
+            - offline_access
+          groupsClaim: groups
+          roles:
+            admin:
+              - unfold-app-admins
+            operator: []
+            viewer: []
+      maxConcurrentSessions: 1
+      maxBudgetUsd: 0.50
+      ploeg:
+        url: http://ploeg.unfold-production.svc.cluster.local:8080
+        tokenEnv: PLOEG_OPERATOR_UNFOLD_TOKEN
+        teams:
+          - production
+      execution:
+        team: production
+      litellm:
+        baseUrl: http://litellm.litellm-production.svc.cluster.local:4000/v1
+        ttl: 10m
+        settlementDelayMs: 60000
+      models:
+        - id: fireworks-deepseek-v4p1-flash
+          name: DeepSeek V4.1 Flash (Fireworks)
+          providerId: litellm
+          modelId: fireworks-deepseek-v4p1-flash
+      repositories:
+        - id: unfold
+          name: Unfold
+          description: Unfold, the application this cluster serves
+          url: https://github.com/unfold-hq/unfold.git
+          baseBranch: development
+          executionOwner: ploeg
+          verify:
+            - git
+            - diff
+            - --check
+      taskSources:
+        - id: production
+          name: Production work
+          provider: clickup
+          baseUrl: https://api.clickup.com/api/v2
+          project: ${UNFOLD_PRODUCTION_CLICKUP_LIST_ID}
+          repositoryId: unfold
+          tokenEnv: UNFOLD_TASK_CLICKUP_TOKEN
+          executionOwner: ploeg
+          ploeg:
+            target:
+              forge: github
+              owner: unfold-hq
+              repo: unfold
+              baseBranch: development
+    ploeg:
+      enabled: true
+      supportProfile: P1
+      fullnameOverride: ploeg
+      instanceOverride: ploeg
+      security:
+        workerAdmission:
+          enabled: true
+          runtimeClassNames:
+            - gvisor-runs
+      nodeSelector:
+        node.webgrip.io/pool: unfold
+      networkPolicy:
+        enabled: true
+        database:
+          peers:
+            - podSelector:
+                matchLabels:
+                  cnpg.io/cluster: ploeg-db
+        forge:
+          peers:
+            - podSelector:
+                matchLabels:
+                  ploeg.webgrip.dev/egress: cilium-fqdn
+        tracker:
+          peers:
+            - podSelector:
+                matchLabels:
+                  ploeg.webgrip.dev/egress: cilium-fqdn
+        kubernetesApi:
+          peers:
+            - podSelector:
+                matchLabels:
+                  ploeg.webgrip.dev/egress: cilium-entity
+        ploegd:
+          ingressFrom:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: unfold
+                  app.kubernetes.io/instance: unfold
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 100m
+          memory: 256Mi
+          ephemeral-storage: 256Mi
+      database:
+        existingSecret:
+          name: ploeg-db-app
+          key: uri
+      tracker:
+        clickup:
+          tokenSecret:
+            name: clickup-bot
+            key: CLICKUP_API_TOKEN
+          webhookSecret:
+            name: clickup-webhook
+            key: PLOEG_CLICKUP_SECRET
+          workspaceId: ${UNFOLD_PRODUCTION_CLICKUP_WORKSPACE_ID}
+          webhookUrl: https://${UNFOLD_PRODUCTION_HOSTNAME}/webhooks/tracker/clickup
+          statuses:
+            active: in progress
+            awaiting_review: in review
+            needs_human: needs you
+            done: done
+        github:
+          appId: ${UNFOLD_PRODUCTION_GITHUB_APP_ID}
+          appPrivateKeySecret:
+            name: ploeg-github-app
+            key: private-key.pem
+      env:
+        PLOEG_DEFAULT_TEAM: production
+        PLOEG_LEASE_TTL: 15m
+      operator:
+        consumers:
+          - name: unfold
+            teams:
+              - production
+            execute: true
+            maxBudgetUsd: 0.50
+            tokenSecret:
+              name: unfold-credentials
+              key: PLOEG_OPERATOR_UNFOLD_TOKEN
+      config:
+        targets:
+          unfold:
+            repo: unfold-hq/unfold
+            branch: development
+            forge: github
+        trackers:
+          clickup:
+            agents:
+              - ${UNFOLD_PRODUCTION_CLICKUP_AGENT}
+            projects:
+              - name: Production work
+                id: ${UNFOLD_PRODUCTION_CLICKUP_LIST_ID}
+                team: production
+                repo: unfold-hq/unfold
+                branch: development
+                forge: github
+        teams:
+          production:
+            assignees:
+              - ${UNFOLD_PRODUCTION_CLICKUP_AGENT}
+      executor:
+        enabled: true
+        type: keda
+        namespace: unfold-production-workers
+        runtimeClassName: gvisor-runs
+        nodeSelector:
+          node.webgrip.io/pool: runs
+        credentialGateway:
+          enabled: true
+          replicas: 1
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi, ephemeral-storage: 2560Mi}
+          nodeSelector:
+            node.webgrip.io/pool: unfold
+          tolerations:
+            - key: node.webgrip.io/pool
+              operator: Equal
+              value: unfold
+              effect: NoSchedule
+        scaler:
+          host: ploeg-db-rw.unfold-production.svc.cluster.local
+          dbName: app
+          userName: ploeg_scaler
+          passwordSecret:
+            name: ploeg-scaler
+            key: password
+        finishedRunTtlSeconds: 600
+        forge: github
+        forgejo: null
+        forgeTokenIsolation: proxy
+        harnessOutputInLog: false
+        runnerImage: ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.161@sha256:4a652a88182b7726777bbccf561ecddf9851ab546a94e569ca830a1b9161d67d
+        litellm:
+          baseUrl: http://litellm.litellm-production.svc.cluster.local:4000/v1
+          adminUrl: http://litellm.litellm-production.svc.cluster.local:4000
+          keyIsolation: proxy
+          masterKeySecret:
+            name: agent-litellm-master
+            key: LITELLM_MASTER_KEY
+        github:
+          url: https://github.com
+          botLogin: ${UNFOLD_PRODUCTION_GITHUB_APP_LOGIN}
+          readTokenSecret:
+            name: agent-reader-token
+            key: GITHUB_TOKEN
+          webhookSecret:
+            name: ploeg-forge-webhook
+            key: PLOEG_GITHUB_FORGE_SECRET
+        workerAuth:
+          mode: managed
+          signingKeySecret:
+            name: ploeg-worker-signing
+            key: key
+          bootstrapSecret:
+            name: ploeg-worker-bootstrap
+            registryKey: registry.json
+        workerResources:
+          requests: {cpu: 100m, memory: 768Mi}
+          limits: {cpu: "1", memory: 768Mi, ephemeral-storage: 10Gi}
+        workerContainerResources:
+          requests: {cpu: 250m, memory: 512Mi}
+          limits: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+        workerBinResources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 50m, memory: 64Mi, ephemeral-storage: 64Mi}
+        teams:
+          - name: production
+            model: litellm_proxy/fireworks-deepseek-v4p1-flash
+            budget: "0.50"
+            repoOwner: unfold-hq
+            repoName: unfold
+            baseBranch: development
+            maxReplicaCount: 1
+            maxFixRounds: 1
+            harness:
+              name: acp
+              dind: false
+              acp:
+                profile: openhands
+                idleTimeout: 10m
+                promptTimeout: 60m
+            plan:
+              - roles:
+                  - {name: builder, writes: true, cap: "0.40"}
+              - roles:
+                  - name: reviewer
+                    writes: false
+                    cap: "0.10"
+                    model: litellm_proxy/fireworks-glm-5p3-flash

@@ -3,54 +3,64 @@ set -euo pipefail
 
 readonly usage="usage: check-worker-model-path.sh [--mutation-test] [kubernetes-dir]
 
-Fails when the namespaces Ploeg's workers run in (ploeg.executor.namespace in
-an Unfold HelmRelease) and the namespaces LiteLLM's CiliumNetworkPolicies admit
-pods labelled ploeg-worker from are not the same set. A worker whose namespace
-is missing there claims a Run and then cannot call a model.
+Fails when the pods that call the model for a Run and the pods LiteLLM's
+CiliumNetworkPolicies admit are not the same set. An Unfold HelmRelease says
+where Ploeg's workers run (ploeg.executor.namespace) and who calls: the worker
+itself, or its credential gateway when ploeg.executor.credentialGateway is
+enabled. A caller LiteLLM does not admit claims a Run and then cannot call a
+model; a worker admitted beside a gateway could pass the gateway by.
 
   --mutation-test  also prove the check: it must pass on the tree as it is,
                    fail when a policy admits another namespace, fail when the
-                   workers move, and fail when the peer is gone."
+                   workers move, fail when the peer is gone, and fail when a
+                   policy admits the worker where a gateway calls for it."
 
 kubernetes_dir_default="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/kubernetes"
 readonly kubernetes_dir_default
 
-worker_namespaces() {
+model_callers() {
   local tree="$1"
   find "$tree" -name 'helmrelease.yaml' -print0 |
     xargs -0 awk '
       function indent(line) { match(line, /^ */); return RLENGTH }
-      FNR == 1 { in_executor = 0 }
-      in_executor && NF && indent($0) <= executor_indent { in_executor = 0 }
-      /^ +executor:$/ { in_executor = 1; executor_indent = indent($0); next }
-      in_executor && indent($0) == executor_indent + 2 && $1 == "namespace:" { print $2 }
+      function leave_executor() {
+        if (in_executor && namespace != "") print namespace, caller
+        in_executor = 0
+      }
+      FNR == 1 { leave_executor() }
+      in_executor && NF && indent($0) <= executor_indent { leave_executor() }
+      /^ +executor:$/ { in_executor = 1; in_gateway = 0; executor_indent = indent($0); namespace = ""; caller = "ploeg-worker"; next }
+      in_executor && indent($0) == executor_indent + 2 { in_gateway = ($1 == "credentialGateway:") }
+      in_executor && indent($0) == executor_indent + 2 && $1 == "namespace:" { namespace = $2 }
+      in_gateway && indent($0) == executor_indent + 4 && $1 == "enabled:" && $2 == "true" { caller = "ploeg-credential-gateway" }
+      END { leave_executor() }
     ' | sort -u
 }
 
-admitted_namespaces() {
+admitted_callers() {
   local tree="$1"
   find "$tree" -path '*/litellm/*' -name 'networkpolicy.yaml' -print0 |
     xargs -0 awk '
       /matchLabels:$/ { namespace = "" }
       $1 == "k8s:io.kubernetes.pod.namespace:" { namespace = $2 }
-      $1 == "app.kubernetes.io/name:" && $2 == "ploeg-worker" { print namespace }
+      $1 == "app.kubernetes.io/name:" && ($2 == "ploeg-worker" || $2 == "ploeg-credential-gateway") { print namespace, $2 }
     ' | sort -u
 }
 
 check_tree() {
   local tree="$1"
-  local workers admitted
-  workers="$(worker_namespaces "$tree")"
-  admitted="$(admitted_namespaces "$tree")"
-  if [[ -z "$workers" ]]; then
+  local callers admitted
+  callers="$(model_callers "$tree")"
+  admitted="$(admitted_callers "$tree")"
+  if [[ -z "$callers" ]]; then
     echo "no HelmRelease sets ploeg.executor.namespace" >&2
     return 1
   fi
-  if [[ "$workers" != "$admitted" ]]; then
-    printf 'workers run in:\n%s\nLiteLLM admits ploeg-worker from:\n%s\n' "$workers" "${admitted:-(no namespace)}" >&2
+  if [[ "$callers" != "$admitted" ]]; then
+    printf 'these pods call the model for a Run:\n%s\nLiteLLM admits:\n%s\n' "$callers" "${admitted:-(nobody)}" >&2
     return 1
   fi
-  printf 'LiteLLM admits the workers where they run: %s\n' "$(tr '\n' ' ' <<<"$workers")"
+  printf 'LiteLLM admits exactly the pods that call the model for a Run:\n%s\n' "$callers"
 }
 
 expect_refused() {
@@ -65,6 +75,7 @@ run_mutations() {
   local tree="$1" scratch="$2"
   local policy="apps/unfold-staging/litellm/app/networkpolicy.yaml"
   local release="apps/unfold-staging/unfold/helmrelease.yaml"
+  local gateway_policy="apps/unfold-production/litellm/app/networkpolicy.yaml"
 
   check_tree "$tree" >/dev/null || { echo "mutation test: the unmodified tree must pass" >&2; return 1; }
 
@@ -80,7 +91,11 @@ run_mutations() {
   sed -i '/name: ploeg-worker$/d' "${scratch}/no-peer/${policy}"
   expect_refused "${scratch}/no-peer" "a policy without a worker peer"
 
-  echo "mutation test: passes as is, catches another namespace, moved workers and a missing peer"
+  cp -R "$tree" "${scratch}/past-the-gateway"
+  sed -i 's/name: ploeg-credential-gateway$/name: ploeg-worker/' "${scratch}/past-the-gateway/${gateway_policy}"
+  expect_refused "${scratch}/past-the-gateway" "a policy that admits the worker where its gateway calls the model"
+
+  echo "mutation test: passes as is, catches another namespace, moved workers, a missing peer and a worker that passes its gateway by"
 }
 
 mutation_test() {

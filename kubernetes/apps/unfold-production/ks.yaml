@@ -1,0 +1,170 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: unfold-production-namespaces
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 2m
+  path: ./kubernetes/apps/unfold-production/namespaces
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: unfold-production-ploeg-db
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: unfold-production-namespaces
+    - name: external-secrets-stores
+    - name: plugin-barman-cloud
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  path: ./kubernetes/apps/unfold-production/ploeg-db
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  postBuild:
+    substitute:
+      CNPG_CLUSTER: ploeg-db
+      CNPG_NAMESPACE: unfold-production
+      CNPG_DATABASE: app
+      CNPG_OWNER: ploeg
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: unfold-production-scaler
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: keda
+    - name: unfold-production-namespaces
+  interval: 1h
+  retryInterval: 2m
+  path: ./kubernetes/apps/unfold-production/scaler
+  prune: true
+  wait: false
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: litellm-production-db
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: unfold-production-namespaces
+    - name: external-secrets-stores
+    - name: plugin-barman-cloud
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  path: ./kubernetes/apps/unfold-production/litellm/db
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  postBuild:
+    substitute:
+      CNPG_CLUSTER: litellm-db
+      CNPG_NAMESPACE: litellm-production
+      CNPG_DATABASE: litellm
+      CNPG_OWNER: litellm
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: litellm-production
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: external-secrets-stores
+    - name: litellm-production-db
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  path: ./kubernetes/apps/unfold-production/litellm/app
+  prune: true
+  wait: false
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: unfold-production-workspaces
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: unfold-production-namespaces
+  interval: 1h
+  retryInterval: 2m
+  path: ./kubernetes/apps/unfold-production/workspaces
+  prune: true
+  wait: false
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: unfold-production-workers
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: external-secrets-stores
+    - name: unfold-production-namespaces
+  interval: 1h
+  retryInterval: 2m
+  path: ./kubernetes/apps/unfold-production/workers
+  prune: true
+  wait: false
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: unfold-production
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: external-secrets-stores
+    - name: litellm-production
+    - name: unfold-production-ploeg-db
+    - name: unfold-production-scaler
+    - name: unfold-production-workers
+    - name: unfold-production-workspaces
+  interval: 1h
+  retryInterval: 2m
+  timeout: 10m
+  path: ./kubernetes/apps/unfold-production/unfold
+  prune: true
+  wait: false
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  postBuild:
+    substitute:
+      UNFOLD_PRODUCTION_HOSTNAME: app.unfoldhq.dev
+      UNFOLD_PRODUCTION_CLICKUP_WORKSPACE_ID: '"0"'
+      UNFOLD_PRODUCTION_CLICKUP_LIST_ID: '"0"'
+      UNFOLD_PRODUCTION_CLICKUP_AGENT: nobody
+      UNFOLD_PRODUCTION_GITHUB_APP_ID: '"0"'
+      UNFOLD_PRODUCTION_GITHUB_APP_LOGIN: nobody

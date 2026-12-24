@@ -89,3 +89,7 @@ On 2026-10-28 the owner decided: "Let's deploy unfold properly. staging.app.unfo
   is a secret its holders share and no longer an identity; Unfold's sign-in stays the second. The
   pair, its lifetime and its rotation are in
   [unfold-staging-edge](../runbooks/unfold-staging-edge.md#clients-without-a-browser).
+* 2026-12-24: Production's manifests exist and are not deployed
+  ([unfold-production](../runbooks/unfold-production.md)). Its agents run on the `runs` pool
+  ([ADR 0019](0019-production-agents-run-on-their-own-pool.md)), and staging's agents move there
+  before production's database arrives on the hub.
