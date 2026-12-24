@@ -1,0 +1,15 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: keyless-signed-ploeg-hq-images
+  namespace: image-signature-test
+spec:
+  initContainers:
+    - name: worker-bin
+      image: ghcr.io/ploeg-hq/ploeg-worker:0.2.0-rc.161@sha256:ac8ea5a9d067bea36911fdd25ce22a86b3efea432f32be7629fa7506125c71dc
+  containers:
+    - name: ploegd
+      image: ghcr.io/ploeg-hq/ploegd:0.2.0-rc.161@sha256:99b0dadcc67fbdb688992fa22292a947cc23dd4b125c07fba508cf0bd98cb46e
+    - name: worker
+      image: ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.127@sha256:fbbf48aa2ba9c652d108c14ee525157a5fe614e074afd6571e8b87ea383d0ff6

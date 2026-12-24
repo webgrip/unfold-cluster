@@ -1,0 +1,10 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unsigned-ploeg-hq-image
+  namespace: image-signature-test
+spec:
+  containers:
+    - name: ploegd
+      image: ghcr.io/ploeg-hq/ploegd@sha256:59839d0ab8a06d5392a11f23f425de28837cd5cbcf23cbdf6f2e801e9d7debef

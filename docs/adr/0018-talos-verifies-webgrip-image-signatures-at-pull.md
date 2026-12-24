@@ -104,3 +104,8 @@ for a week without refusing an image that should run. That pull request supersed
   `talosctl` 1.14.4 accepts the rule (`talosctl validate`), and `cosign verify` passes for that
   release's `unfold` and `unfold-agent` digests. Not yet proven on a node: that Talos verifies a
   keyless signature through Zot and reaches Sigstore's trusted root and Rekor from the host.
+* 2026-12-24: a fourth rule verifies `ghcr.io/ploeg-hq/*` keyless against the ploeg-hq/ploeg release
+  workflow, with the subject of the Kyverno policy `ploeg-hq-image-signatures`. Until then a node
+  pulled Ploeg's images, the ones that hold the forge and model credentials, without any check.
+  `cosign verify` passes for the digests staging pins: `ploegd` and `ploeg-worker` `0.2.0-rc.161`
+  and `agent-runner` `0.2.0-rc.127`.
