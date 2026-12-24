@@ -1,0 +1,3 @@
+2026-10-25T20:40:00.000000000Z stderr F ts=2026-10-25T20:40:00Z level=info msg="now listening for http traffic" service=http addr=0.0.0.0:12345
+2026-10-25T20:45:16.000000000Z stderr F ts=2026-10-25T20:45:16Z level=info msg="now listening for http traffic" service=http addr=0.0.0.0:12345
+2026-10-25T20:50:33.000000000Z stderr F ts=2026-10-25T20:50:33Z level=info msg="now listening for http traffic" service=http addr=0.0.0.0:12345

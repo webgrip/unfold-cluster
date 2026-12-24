@@ -338,6 +338,14 @@
         "user": "talos-health"
       },
       "mutation": "s/filter NOT user:~\"^(system:|oidc:)\"/filter NOT user:~\"^(system:|oidc:|admin)\"/"
+    },
+    "UnfoldMetricsCollectorRestarting": {
+      "fires_at": "2026-10-25T20:52:00Z",
+      "labels": {
+        "pod": "alloy-metrics-0"
+      },
+      "quiet_at": "2026-10-25T20:47:00Z",
+      "mutation": "s/starts:>=3/starts:>=4/"
     }
   }
 }
