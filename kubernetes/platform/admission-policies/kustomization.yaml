@@ -14,5 +14,6 @@ resources:
   - service-account-token-secrets.yaml
   - pod-security-floor.yaml
   - encrypted-volumes.yaml
+  - agent-pods-stay-until-done.yaml
   - trivy-scan-job-defaults.yaml
   - operator-externalsecret-sync.yaml

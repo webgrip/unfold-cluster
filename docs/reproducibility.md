@@ -69,7 +69,7 @@ What a person still puts into OpenBao, once, from a homelab-cluster checkout. Ev
 | `secret/hetzner/unfold-autoscaler` | `HCLOUD_TOKEN_AUTOSCALER` | Hetzner Console |
 | `secret/unfold-cluster/tofu-state` | `STATE_S3_ACCESS_KEY`, `STATE_S3_SECRET_KEY`, `STATE_PASSPHRASE` | Garage; the passphrase is generated once |
 | `secret/unfold-cluster/etcd-backup` | the write and read key pairs, `ETCD_BACKUP_AGE_IDENTITY` | Garage; `age-keygen` once |
-| `secret/unfold-cluster/vars` | `STATE_BUCKET`, `STATE_ENDPOINT`, `STATE_REGION`, `ADMIN_CIDRS`, `ADMIN_SSH_PUBLIC_KEY`, `ETCD_BACKUP_AGE_RECIPIENT`, `ETCD_BACKUP_CHECK`, `REBUILD_DRILL` | the owner |
+| `secret/unfold-cluster/vars` | `STATE_BUCKET`, `STATE_ENDPOINT`, `STATE_REGION`, `ADMIN_CIDRS`, `ADMIN_SSH_PUBLIC_KEY`, `ETCD_BACKUP_AGE_RECIPIENT`, `REBUILD_DRILL` | the owner |
 | `secret/hetzner/unfold-drill` | `HCLOUD_TOKEN` | Hetzner Console, the drill project (only for the drill) |
 | `secret/hetzner/unfold-robot` | `ROBOT_USER`, `ROBOT_PASSWORD` | Robot, *Settings* → *Web service and app settings* (its UI is the only way to create it) |
 

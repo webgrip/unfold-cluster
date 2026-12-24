@@ -5,3 +5,4 @@ resources:
   - webgrip-image-signatures.yaml
   - webgrip-image-signatures-zot.yaml
   - unfold-hq-image-signatures.yaml
+  - ploeg-hq-image-signatures.yaml
