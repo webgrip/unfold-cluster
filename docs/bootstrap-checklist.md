@@ -191,11 +191,10 @@ What each value is:
 | `secret/unfold-cluster/vars` | `ADMIN_CIDRS` | JSON list, e.g. `["203.0.113.7/32"]` | the public IPv4 of home, where the Forgejo runners also leave from: `curl -4 https://ifconfig.me` from the home network. If the home address changes, the Talos and Kubernetes APIs close to CI until this is updated |
 | `secret/unfold-cluster/vars` | `ADMIN_SSH_PUBLIC_KEY` | one line, `ssh-ed25519 AAAA… comment` | `~/.ssh/id_ed25519.pub` |
 | `secret/unfold-cluster/vars` | `ETCD_BACKUP_AGE_RECIPIENT` | `age1…` | B2 |
-| `secret/unfold-cluster/vars` | `ETCD_BACKUP_CHECK` | `enabled` | **stage D**, after the first snapshot; leave unset now |
 
 Everything under `secret/unfold-cluster/vars` becomes a Forgejo **variable**, readable by anyone with access to the repository settings; everything else stays in OpenBao and is read by the runs that need it.
 
-- [ ] All rows set except the last.
+- [ ] All rows set.
 - [ ] After the bridge's next run, this repository's **Settings → Actions → Variables** lists the six variables with their values, and **Secrets** lists none. A variable missing there means the bridge did not pick it up: check the job's log in the homelab, `kubectl -n forgejo logs job/<newest forgejo-actions-secrets job>`. The credentials are checked by the first run itself: its OpenBao step prints each name it read and the path it came from, never a value, and stops naming any path or key that is missing.
 - [ ] The runner `unfold-infra` shows as online under **Settings → Actions → Runners**. It is defined in the homelab (`kubernetes/apps/forgejo/forgejo-runner/app/infra/`); no job here runs without it.
 
@@ -237,7 +236,7 @@ Each check names what must be seen. A check that has not been seen has not passe
 - [ ] **Nodes pull through Zot.** Once Zot runs (`kubectl -n zot get pod zot-0` Ready), `talosctl -n <node> read /etc/cri/conf.d/hosts/quay.io/hosts.toml` names `http://127.0.0.1:30500/v2/quay.io`, and a pod started afterwards with an image new to its node shows up as an on-demand sync in `kubectl -n zot logs zot-0`. Before Zot runs, nodes pull from upstream as before; [talos-registry-mirrors](runbooks/talos-registry-mirrors.md) explains why that fallback is safe.
 - [ ] **Backups land.** The CronJob runs at minute 17 every six hours. Either wait, or start one: `kubectl --kubeconfig kubeconfig -n etcd-backup create job --from=cronjob/etcd-backup etcd-backup-first`. On the Garage host, `garage bucket info unfold-cluster-etcd` then shows one object or more.
 - [ ] **The cluster cannot read its backups.** With the etcd write key, a read must be refused: `curl --aws-sigv4 "aws:amz:garage:s3" --user "<write key id>:<write secret>" https://s3-offsite.webgrip.dev/unfold-cluster-etcd?list-type=2` answers `403`.
-- [ ] **The restore check passes.** `bao kv patch secret/unfold-cluster/vars ETCD_BACKUP_CHECK=enabled`, and wait for the bridge. Actions → `etcd-backup-check` → **Run workflow** with input `no`: green, and the log names the snapshot and its age.
+- [ ] **The restore check passes.** Until the first snapshot lands, its daily run fails. Actions → `etcd-backup-check` → **Run workflow** with input `no`: green, and the log names the snapshot and its age.
 - [ ] **The restore check catches damage.** Run it again with input `corrupt`: it must fail, and the failing step must be the restore, not the download or a missing secret. A check that has only ever passed proves nothing.
 - [ ] **The homelab OpenBao knows this cluster's service-account key.** A new cluster signs its service-account tokens with a new key, and External Secrets logs in to the homelab OpenBao with those tokens. Compare `kubectl --kubeconfig kubeconfig get --raw /openid/v1/jwks` with `kubernetes/apps/security/openbao/bootstrap/unfold-main-service-account.pem` in homelab-cluster ([runbook](runbooks/external-secrets.md#when-the-cluster-is-rebuilt)); if they differ, commit the new key there first. Then `kubectl --kubeconfig kubeconfig get clustersecretstore openbao-homelab` shows `Ready` `True`.
 
