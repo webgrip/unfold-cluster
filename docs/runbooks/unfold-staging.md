@@ -156,6 +156,7 @@ Every namespace starts from the cluster's default deny ([egress by name](egress-
 | `authentik-relay` | `unfold-gateway.webgrip.dev` | 443 | the homelab gateway, `tag:hub` only on the tailnet; it forwards `authentik.webgrip.dev` |
 | `clickup-webhook` job | the Kubernetes API, `api.clickup.com` 443 | | registers staging's ClickUp webhook and stores its secret |
 | LiteLLM | `litellm-db` 5432, `api.fireworks.ai` 443, `inference.hetzner.com` 443 | | models |
+| a Ploeg worker (`unfold-staging-workers`) | ploegd 8080, LiteLLM 4000, `forgejo.webgrip.dev` 443 | | claims a Run, calls the model, pushes the branch |
 | a workspace | Unfold 4080, LiteLLM 4000, `forgejo.webgrip.dev` 443 | | nothing else |
 
 The workspace namespace is left out of the cluster's `default-dns`; its own policy answers only names under `cluster.local` and `forgejo.webgrip.dev`, so an agent cannot carry data out in DNS lookups. `unfold-staging` still has `default-dns`, which matters once Ploeg's workers run there (below).
@@ -174,6 +175,8 @@ The workers render into their own namespace, `unfold-staging-workers` (`executor
 | `ploeg-worker-bootstrap` (`staging--builder`, `staging--reviewer`) | the `registry.json` of `unfold-staging`'s `ploeg-worker-bootstrap`, read through the SecretStore `unfold-staging` as `ploeg-bootstrap-reader`, which may get that one Secret |
 
 The chart's worker NetworkPolicy reaches ploegd, staging's LiteLLM and DNS; the CiliumNetworkPolicy `ploeg-worker` there adds Forgejo by name. The chart's DNS rule has no name filter, so the workers' lookups are not narrowed the way the workspaces' are; that needs an option in Ploeg's chart.
+
+A connection needs both sides. The chart opens the workers' way out; the `litellm` CiliumNetworkPolicy names their namespace for the way in. `scripts/check-worker-model-path.sh` (workflow `worker-model-path-check`) fails when the namespace in `executor.namespace` and the one LiteLLM admits are not the same.
 
 A post-renderer on the HelmRelease gives each worker CronJob's `worker-bin` volume a 256Mi `sizeLimit`, which `resource-limits` demands and Ploeg's chart does not set; its `test` step fails the release if the chart moves that volume.
 
