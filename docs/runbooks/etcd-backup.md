@@ -1,6 +1,6 @@
 # etcd backup
 
-The CronJob `etcd-backup/etcd-backup` takes a snapshot of etcd every six hours through the Talos API, encrypts it with age and writes it to the bucket `unfold-cluster-etcd` on garage-fsn1. The workflow `etcd-backup-check` restores the newest snapshot every day at 07:40 UTC.
+The CronJob `etcd-backup/etcd-backup` takes a snapshot of etcd every six hours through the Talos API, compresses it with zstd, encrypts it with age and writes it to the bucket `unfold-cluster-etcd` on garage-fsn1. The workflow `etcd-backup-check` restores the newest snapshot every day at 07:40 UTC.
 
 ## What tells you it stopped
 
@@ -18,9 +18,15 @@ Run the `infra` workflow with `diagnose`. It prints the failed Jobs with their r
 
 A failed run leaves its pods behind, because the Job uses `restartPolicy: Never`. With `OnFailure` Kubernetes deletes the pod, and its log, when the Job gives up. Kubernetes keeps the last three failed Jobs.
 
+## The server's disk is full
+
+The log ends with `LMDB: No space left on device`. garage-fsn1 keeps every bucket and Garage's own database on one disk, so nothing can be stored there any more, whatever the quotas say. This stopped the backups on 2026-12-21. Only the server's owner can make room: [emergency relief](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/docs/techdocs/docs/runbooks/garage-offsite.md#emergency-relief) in the homelab's runbook.
+
+Do not run an `infra` apply until a backup succeeds again. OpenTofu keeps its state on the same disk, so an apply can change servers and then fail to record it.
+
 ## The bucket is full
 
-Garage refuses new objects once a bucket reaches its quota, and deletes still work. The quota is 5 GiB. It is declared in homelab-cluster's `garage-fsn1/state.yaml` and only its owner can change it; `QUOTA_MIB` in the workflow repeats it, so change both together. The lifecycle rule expires snapshots after 30 days, which is about 120 snapshots, so the quota is reached when a snapshot averages more than 42 MiB.
+Garage refuses new objects once a bucket reaches its quota, and deletes still work. The quota is 5 GiB. It is declared in homelab-cluster's `garage-fsn1/state.yaml` and only its owner can change it; `QUOTA_MIB` in the workflow repeats it, so change both together. The lifecycle rule expires snapshots after 30 days, which is about 120 snapshots, so the quota is reached when a snapshot averages more than 42 MiB. In December 2026 an uncompressed snapshot was 243 MiB, of which etcd used 105 MiB. `etcd-backup-check` prints the size of the newest one.
 
 Two ways out:
 
@@ -28,3 +34,11 @@ Two ways out:
 - Raise the quota in homelab-cluster and run `just garage-offsite-apply` there.
 
 RFC 0001 moves the snapshots to [Hetzner Object Storage](../rfc/0001-security-architecture.md#object-storage), after which neither the quota nor the homelab matters here.
+
+## Open a snapshot by hand
+
+```sh
+AGE_IDENTITY_FILE=<file with the age private key> ./scripts/open-etcd-snapshot.sh <downloaded snapshot> etcd.db
+```
+
+This works for `.snap.age` files, which are not compressed, and for `.snap.zst.age` files. It needs `age` and Node.js 22.15 or newer. It refuses a snapshot that does not match the checksum etcd wrote at its end.
