@@ -101,7 +101,7 @@ monthly change the target adds.
 | E39 | Talos discovery service (`discovery.talos.dev`, the default) | U→X | Member hints for `talosctl get members`; KubeSpan is off | Nothing the cluster needs | Sees encrypted membership data; BUSL licence | – | b | Switch the service registry off | S | 0,00 |
 | E40 | NTP (Talos default `time.cloudflare.com`) | U→X | Node clocks | Drift, tolerable for days | Time skew could expire certificates early | – | a | Add Hetzner's NTP servers as more sources | S | 0,00 |
 | E41 | Headscale's install sources (`github.com` releases, `pkgs.tailscale.com`, the Ubuntu archive) | U→X | cloud-init of a new `unfold-headscale`; its unattended upgrades | A Headscale rebuild fails; security updates wait | Pinned versions and checksums | Pins | c | Stays; the rebuild drill proves it | – | 0,00 |
-| E42 | CI tool downloads (`dl.k8s.io` and `cdn.dl.k8s.io`, `github.com` releases, the Tetragon chart on `helm.cilium.io`, OpenTofu providers through `registry.opentofu.org`) | U→X | `diagnose-cluster.sh`, the disk-encryption rollout, the checks on the `unfold-check` runners | No diagnose run, and the checks that download a tool fail | No: checksums pinned | Checksums | c | Stays | – | 0,00 |
+| E42 | CI tool downloads (`dl.k8s.io` and `cdn.dl.k8s.io`, `github.com` releases, the Tetragon chart on `helm.cilium.io`, Helm on `get.helm.sh`, OpenTofu providers through `registry.opentofu.org`) | U→X | `diagnose-cluster.sh`, the disk-encryption rollout, the checks on the `unfold-check` runners | No diagnose run, and the checks that download a tool fail | No: checksums pinned | Checksums | c | Stays | – | 0,00 |
 | E48 | Toolchain and package sources of the `unfold` repository's checks (`github.com` releases, `mise.jdx.dev`, `nodejs.org`, `registry.npmjs.org`, Go's `go.dev`, `dl.google.com` and module proxy, `get.helm.sh`, PyPI, the Ploeg contract on `ghcr.io`, Sigstore's TUF root and Rekor for signature checks, the PostgreSQL binaries of the managed-execution qualification on Maven Central `repo1.maven.org`) | U→X | `unfold` checks on the `unfold-ci` runners (policy `forgejo-runner-toolchains`) | Those checks fail at setup | No: lockfiles and digests pin every package | Lockfiles | c | A pull-through package cache in Zot or a Verdaccio/Athens mirror | M | 0,00 |
 | E49 | Sigstore public-good instance: TUF root `tuf-repo-cdn.sigstore.dev`, Rekor `rekor.sigstore.dev` | U→X | Kyverno's admission controller, checking the keyless signature of `ghcr.io/unfold-hq/*` images; Flux source-controller, checking the Unfold staging chart's | Those images cannot be verified and report as failing (Audit, `failurePolicy: Ignore`): pods still start, `UnfoldUnsignedWebgripImage` fires. The Unfold staging OCIRepository stops being ready and staging stays on the release it runs | **Not while Audit:** a forged trusted root could make a foreign image verify; it cannot change the cluster | Audit; the subject pins one workflow and tag format | c | A trusted root pinned in the policy (`trustedRoot`) once Deny needs it | S | 0,00 |
 | E50 | Package registries of the shared quality workflows (Composer's `repo.packagist.org`, `packagist.org` and dist archives on `codeload.github.com`; Cargo's `index.crates.io` and `static.crates.io`; rustup's `static.rust-lang.org`) | U→X | Jobs on the `php-ci`, `rust-ci` and `node-ci` toolchain runners (policy `forgejo-toolchain-runner-packages`) | Those jobs fail at install | No: lockfiles pin every package | Lockfiles | c | A pull-through package cache in Zot or the CI node | M | 0,00 |
@@ -165,6 +165,7 @@ at its row.
 | `factory.talos.dev` | E38 |
 | `pkgs.tailscale.com` | E41 |
 | `dl.k8s.io`, `cdn.dl.k8s.io` | E42 |
+| `get.helm.sh` | E42, E48 |
 | `registry.opentofu.org` | E42: infra-check's `tofu init` on the `unfold-check` runners |
 | `ntfy.webgrip.dev` | E14, E15 |
 | `grafana.ops.unfoldhq.dev`, `query.ops.unfoldhq.dev` | E13, E27, E33: the cluster's own Grafana and its read-only query endpoint behind the ops Gateway; the homelab Grafana reads `query` over the tailnet |
@@ -174,7 +175,7 @@ at its row.
 | `api.fireworks.ai`, `inference.hetzner.com` | E44: staging's LiteLLM |
 | `grafana.com`, `storage.googleapis.com` | E46 |
 | `uptime.webgrip.dev` | E47 |
-| `api.github.com`, `mise.jdx.dev`, `mise-versions.jdx.dev`, `nodejs.org`, `registry.npmjs.org`, `go.dev`, `dl.google.com`, `proxy.golang.org`, `sum.golang.org`, `get.helm.sh`, `pypi.org`, `files.pythonhosted.org`, `repo1.maven.org` | E48 |
+| `api.github.com`, `mise.jdx.dev`, `mise-versions.jdx.dev`, `nodejs.org`, `registry.npmjs.org`, `go.dev`, `dl.google.com`, `proxy.golang.org`, `sum.golang.org`, `pypi.org`, `files.pythonhosted.org`, `repo1.maven.org` | E48 |
 | `tuf-repo-cdn.sigstore.dev`, `rekor.sigstore.dev` | E48, E49 |
 | `repo.packagist.org`, `packagist.org`, `codeload.github.com`, `index.crates.io`, `static.crates.io`, `static.rust-lang.org` | E50 |
 | `slsa.dev`, `spdx.dev` | none: predicate type identifiers in attestations, never contacted |
