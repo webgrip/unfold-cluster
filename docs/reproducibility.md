@@ -147,6 +147,8 @@ To switch it off again, set `REBUILD_DRILL` to `disabled` the same way.
 | The escrowed bundle restores the same CAs, keys and secrets | `scripts/test-talos-secrets-escrow.sh`: generates secrets, escrows, imports into an empty state, compares every field |
 | OpenBao writes keep other properties, skip unchanged values, refuse wrong kinds and never print values | `scripts/test-openbao-kv.sh` |
 | The lifecycle rule is the exact one, signed for Garage, the secret key never on the command line | `scripts/test-set-etcd-backup-lifecycle.sh` |
+| A backup bucket with less than a day of room, or a listing that cannot be trusted, fails | `scripts/test-check-etcd-bucket-room.sh` |
+| The diagnose report names what crashed or failed and never prints an application's log | `scripts/test-diagnose-failures.sh` |
 | The drill never starts in a non-empty project and never deletes in an unmarked one | `scripts/test-rebuild-drill.sh` |
 | `nodes list` prints names and online state, never a key | `scripts/test-tailnet-key-tool.sh` |
 | A new network bootstraps etcd once; adding the trigger to a live state does not | OpenTofu's `replace_triggered_by` on an attribute: a plan on an existing state with the trigger added shows no change, an in-place update of the referenced resource triggers nothing, its replacement replaces the dependent (checked against OpenTofu 1.13.2 while writing this) |

@@ -14,7 +14,7 @@ spec:
       activeDeadlineSeconds: 1800
       template:
         spec:
-          restartPolicy: OnFailure
+          restartPolicy: Never
           automountServiceAccountToken: false
           nodeSelector:
             node-role.kubernetes.io/control-plane: ""
