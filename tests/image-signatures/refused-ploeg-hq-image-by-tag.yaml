@@ -1,0 +1,10 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ploeg-hq-image-by-tag
+  namespace: image-signature-test
+spec:
+  containers:
+    - name: ploegd
+      image: ghcr.io/ploeg-hq/ploegd:0.2.0-rc.161

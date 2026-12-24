@@ -111,6 +111,15 @@ tests:
           - exp_labels: {severity: warning, cluster: unfold, team: platform, policy_name: unfold-hq-image-signatures, resource_namespace: unfold-staging}
   - interval: 5m
     input_series:
+      - series: 'kyverno_image_validating_policy_results_total{cluster="unfold",policy_name="ploeg-hq-image-signatures",resource_namespace="unfold-staging",result="fail"}'
+        values: "0x6 1x10"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: UnfoldUnsignedWebgripImage
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: unfold, team: platform, policy_name: ploeg-hq-image-signatures, resource_namespace: unfold-staging}
+  - interval: 5m
+    input_series:
       - series: 'kyverno_image_validating_policy_results_total{cluster="unfold",policy_name="webgrip-image-signatures",resource_namespace="zot",result="pass"}'
         values: "0+1x16"
     alert_rule_test:
@@ -139,6 +148,17 @@ tests:
         alertname: UnfoldWebgripImageNotPulled
         exp_alerts:
           - exp_labels: {severity: warning, cluster: unfold, team: platform, namespace: unfold-staging, pod: unfold-0, container: unfold, image_spec: "ghcr.io/unfold-hq/unfold@sha256:e2fe"}
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_waiting_reason{cluster="unfold",namespace="unfold-staging",pod="ploeg-0",container="ploegd",reason="ErrImagePull"}'
+        values: "1x20"
+      - series: 'kube_pod_container_info{cluster="unfold",namespace="unfold-staging",pod="ploeg-0",container="ploegd",image_spec="ghcr.io/ploeg-hq/ploegd@sha256:99b0"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: UnfoldWebgripImageNotPulled
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: unfold, team: platform, namespace: unfold-staging, pod: ploeg-0, container: ploegd, image_spec: "ghcr.io/ploeg-hq/ploegd@sha256:99b0"}
   - interval: 1m
     input_series:
       - series: 'kube_pod_container_status_waiting_reason{cluster="unfold",namespace="unfold-staging",pod="litellm-0",container="litellm",reason="ImagePullBackOff"}'
