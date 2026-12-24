@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly usage="usage: test-admission-policies.sh [--mutation-test]
+readonly usage="usage: test-admission-policies.sh [--mutation-test | --admits DIRECTORY]
 
 Proves every admission policy in kubernetes/platform/admission-policies
 against a real kube-apiserver at the cluster's Kubernetes version. It starts a
@@ -29,6 +29,11 @@ throwaway API server is touched.
                    stop being refused. A fixture that still fails was never
                    testing its policy.
 
+  --admits DIRECTORY  leave the fixtures alone and ask whether the cluster would
+                   take rendered manifests. prerequisites.yaml in DIRECTORY is
+                   applied, every other *.yaml is sent as a dry run with every
+                   policy enforced, and any refusal or warning fails.
+
 Downloads kube-apiserver, kubectl and etcd at the pinned versions below,
 checksum-verified, into a cache directory. Needs curl, jq, sha256sum, tar and
 node."
@@ -54,9 +59,14 @@ readonly ready_timeout_seconds=180
 readonly sentinel_policy="admission-test-sentinel"
 
 mutation_test=false
+rendered_dir=""
 case "${1:-}" in
   "") ;;
   --mutation-test) mutation_test=true ;;
+  --admits)
+    rendered_dir="${2:-}"
+    [ -f "${rendered_dir}/prerequisites.yaml" ] || { echo "${usage}" >&2; exit 2; }
+    ;;
   -h | --help) echo "${usage}"; exit 0 ;;
   *) echo "${usage}" >&2; exit 2 ;;
 esac
@@ -248,6 +258,17 @@ EOF
   exit 1
 }
 
+await_sentinel_gone() {
+  local answer
+  for _ in $(seq 1 120); do
+    answer="$(kubectl create configmap "${sentinel_policy}" --dry-run=server -o name 2>&1 || true)"
+    grep -q 'sentinel generation' <<<"${answer}" || return 0
+    sleep 0.5
+  done
+  echo "the API server never stopped enforcing ${sentinel_policy}" >&2
+  exit 1
+}
+
 policy_names() {
   kubectl get validatingadmissionpolicies -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' \
     | grep -vx "${sentinel_policy}"
@@ -366,6 +387,26 @@ neutralise_and_expect_admission() {
   wait_for_policies_to_settle
 }
 
+check_rendered() {
+  local manifest output status
+  for manifest in "$1"/*.yaml; do
+    [ "${manifest##*/}" != prerequisites.yaml ] || continue
+    status=0
+    output="$(dry_run "${manifest}")" || status=$?
+    if [ "${status}" -eq 0 ] && ! grep -q '^Warning:' <<<"${output}"; then
+      echo "ok    admitted ${manifest##*/}"
+    else
+      record_failure "${manifest##*/} was not admitted cleanly; the server said: ${output}"
+    fi
+  done
+}
+
+exit_on_failures() {
+  [ "${#failures[@]}" -gt 0 ] || return 0
+  echo "${#failures[@]} admission policy check(s) failed" >&2
+  exit 1
+}
+
 install_binaries
 start_servers
 kubectl apply -f "${fixture_dir}/crds.yaml" >/dev/null
@@ -373,6 +414,18 @@ kubectl wait --for=condition=Established --timeout=60s -f "${fixture_dir}/crds.y
 kubectl apply -f "${fixture_dir}/cluster-objects.yaml" >/dev/null
 kubectl apply -k "${policy_dir}" >/dev/null
 wait_for_policies_to_settle
+
+if [ -n "${rendered_dir}" ]; then
+  kubectl apply --server-side -f "${rendered_dir}/prerequisites.yaml" >/dev/null
+  wait_for_policies_to_settle
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "${sentinel_policy}" >/dev/null
+  await_sentinel_gone
+  check_rendered "${rendered_dir}"
+  exit_on_failures
+  echo "every admission policy admits the rendered manifests"
+  exit 0
+fi
+
 record_original_bindings
 
 check_every_policy
@@ -383,8 +436,5 @@ if [ "${mutation_test}" = true ]; then
   check_every_policy
 fi
 
-if [ "${#failures[@]}" -gt 0 ]; then
-  echo "${#failures[@]} admission policy check(s) failed" >&2
-  exit 1
-fi
+exit_on_failures
 echo "every admission policy refuses its refused fixtures and admits its admitted ones"
