@@ -38,7 +38,7 @@ fail() {
 
 readonly project_id="$1"
 [[ "${project_id}" =~ ^[0-9]+$ ]] || fail "the project id is the number in the Console's address"
-for tool in bao base64 curl jq openssl; do
+for tool in bao base64 curl jq md5sum; do
   command -v "${tool}" >/dev/null || fail "${tool} is not installed"
 done
 
@@ -92,12 +92,16 @@ access_key() {
   jq -r '."access-key-id"' "${work}/$1.json"
 }
 
+content_md5() {
+  printf '%b' "$(md5sum "$1" | cut -d' ' -f1 | sed 's/../\\x&/g')" | base64
+}
+
 request() {
   local role="$1" method="$2" path="$3" body="${4:-}"
   local arguments=(-sS --config "${work}/${role}.curl" --aws-sigv4 "aws:amz:${region}:s3"
     -o "${work}/answer" -w '%{http_code}' -X "${method}")
   if [ -n "${body}" ]; then
-    arguments+=(-H "Content-MD5: $(openssl dgst -md5 -binary "${body}" | base64)" --data-binary "@${body}")
+    arguments+=(-H "Content-MD5: $(content_md5 "${body}")" --data-binary "@${body}")
   fi
   curl "${arguments[@]}" "${endpoint}/${bucket}${path}" || true
 }

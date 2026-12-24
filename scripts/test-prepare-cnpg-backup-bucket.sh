@@ -7,7 +7,7 @@ Runs scripts/prepare-cnpg-backup-bucket.sh against a loopback S3 server that
 applies the bucket policy it is given, and a stubbed bao. Proves the script
 sets up an empty project, repeats safely, prints no key, and stops before
 storing anything when the provider ignores the policy. Needs node, curl, jq
-and openssl."
+and md5sum."
 
 case "${1:-}" in
   -h | --help) echo "${usage}"; exit 0 ;;
