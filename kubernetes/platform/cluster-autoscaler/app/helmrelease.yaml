@@ -28,6 +28,11 @@ spec:
         maxSize: 1
         instanceType: cpx42
         region: nbg1
+      - name: runs
+        minSize: 0
+        maxSize: 2
+        instanceType: cpx42
+        region: nbg1
     envFromSecret: cluster-autoscaler-hcloud
     image:
       repository: registry.k8s.io/autoscaling/cluster-autoscaler
