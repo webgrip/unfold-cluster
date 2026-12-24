@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly usage="usage: diagnose-cluster.sh [--redact-test]
+readonly usage="usage: diagnose-cluster.sh [--redact-test | --failures-from PODS.json JOBS.json | --install-tools DIR]
 
 Prints a read-only health report of the cluster for a public job log: the
 Hetzner API rate-limit headroom, each node's Talos services, tailnet logs and
@@ -9,7 +9,10 @@ addresses, the etcd members, the kube-system pods with the cloud
 controller's and Cilium's logs, and for the metal nodes their Robot state,
 extensions and sandbox runtimes, with the checks of the sandbox proof: the
 runtime handlers, the Kata and gVisor probes and the annotation guard
-refusing (a server-side dry run, which stores nothing). It changes nothing in
+refusing (a server-side dry run, which stores nothing). For what fails it
+prints how every restarted container last ended, the jobs that failed, the
+state of etcd on each control plane and the last log lines of the platform's
+crashed containers, never those of an application. It changes nothing in
 Hetzner, Robot or the cluster.
 
 Reads the talosconfig and kubeconfig from the OpenTofu state with
@@ -24,6 +27,9 @@ talosctl and kubectl at the pinned versions below, checksum-verified, when
 they are not on PATH.
 
   --redact-test   read stdin, print it redacted, and exit
+  --failures-from PODS.json JOBS.json
+                  print the tables of what failed from saved kubectl answers,
+                  and exit
   --install-tools DIR
                   install the pinned talosctl and kubectl into DIR, when they
                   are not on PATH, and exit"
@@ -45,6 +51,8 @@ readonly kubectl_sha256_linux_amd64="65691ff77eb6fa44c908b77a1082c9f092c3b9733b5
 readonly kubectl_sha256_linux_arm64="ff749f4b78d9c4f1ec87307df9b50119ed819e2094aa9810cb9acffc3286c8c7"
 
 readonly kube_system_log_pattern='kube-apiserver|hcloud-cloud-controller-manager|cilium'
+readonly platform_namespaces='["cluster-autoscaler","cnpg-system","etcd-backup","flux-system","keda","kube-system","kyverno","observability"]'
+readonly crash_logs_at_most=12
 
 failed_checks=()
 
@@ -231,6 +239,16 @@ report_etcd() {
   done
 }
 
+report_etcd_health() {
+  local node
+  for node in "${control_plane_ips[@]}"; do
+    is_unreachable "$node" && continue
+    check "${node}: etcd status (database size, in use, errors)" "${talosctl_cmd[@]}" --endpoints "$node" --nodes "$node" etcd status
+    check "${node}: etcd alarms" "${talosctl_cmd[@]}" --endpoints "$node" --nodes "$node" etcd alarm list
+    check "${node}: etcd log, last 60 lines" "${talosctl_cmd[@]}" --endpoints "$node" --nodes "$node" logs etcd --tail 60
+  done
+}
+
 kube_system_containers() {
   local node="$1"
   "${talosctl_cmd[@]}" --endpoints "$node" --nodes "$node" containers -k 2>/dev/null \
@@ -276,7 +294,51 @@ report_kubernetes() {
   check "kube-system events" "${kube[@]}" get events -n kube-system --sort-by=.lastTimestamp
   check "hcloud-cloud-controller-manager log, last 100 lines" "${kube[@]}" logs -n kube-system deploy/hcloud-cloud-controller-manager --tail 100 --all-containers
   check "Flux sources and kustomizations" "${kube[@]}" get gitrepositories,kustomizations -A
+  report_failures "${kube[@]}"
   report_sandboxes "${kube[@]}"
+}
+
+last_endings() {
+  jq -r '
+    [.items[] | .metadata as $pod | .status.containerStatuses[]?
+      | (.lastState.terminated // .state.terminated) as $end
+      | select($end != null and $end.reason != "Completed")
+      | [$pod.namespace, $pod.name, .name, .restartCount, $end.reason, $end.exitCode, $end.startedAt, $end.finishedAt]]
+    | sort_by(.[7]) | reverse
+    | (["NAMESPACE", "POD", "CONTAINER", "RESTARTS", "REASON", "EXIT", "STARTED", "FINISHED"], .[])
+    | @tsv' "$1"
+}
+
+failed_jobs() {
+  jq -r '
+    [.items[] | . as $job | .status.conditions[]? | select(.type == "Failed" and .status == "True")
+      | [$job.metadata.namespace, $job.metadata.name, .reason, .lastTransitionTime, .message]]
+    | sort_by(.[3]) | reverse
+    | (["NAMESPACE", "JOB", "REASON", "SINCE", "MESSAGE"], .[])
+    | @tsv' "$1"
+}
+
+crashed_platform_containers() {
+  jq -r --argjson namespaces "$platform_namespaces" --argjson at_most "$crash_logs_at_most" '
+    [.items[] | .metadata as $pod | .status.containerStatuses[]?
+      | select($pod.namespace | IN($namespaces[]))
+      | if .state.terminated != null and .state.terminated.exitCode != 0 then [$pod.namespace, $pod.name, .name, "current", .state.terminated.finishedAt]
+        elif .lastState.terminated != null and .lastState.terminated.exitCode != 0 then [$pod.namespace, $pod.name, .name, "previous", .lastState.terminated.finishedAt]
+        else empty end]
+    | sort_by(.[4]) | reverse | .[:$at_most][] | @tsv' "$1"
+}
+
+report_failures() {
+  local kube=("$@") namespace pod container which
+  "${kube[@]}" get pods -A -o json > "${state_dir}/pods.json" || echo '{"items":[]}' > "${state_dir}/pods.json"
+  "${kube[@]}" get jobs -A -o json > "${state_dir}/jobs.json" || echo '{"items":[]}' > "${state_dir}/jobs.json"
+  check "how every restarted container last ended, newest first" last_endings "${state_dir}/pods.json"
+  check "jobs that failed, newest first" failed_jobs "${state_dir}/jobs.json"
+  check "the etcd backup's cronjob, jobs and pods" "${kube[@]}" get cronjobs,jobs,pods -n etcd-backup -o wide
+  check "etcd-backup events" "${kube[@]}" get events -n etcd-backup --sort-by=.lastTimestamp
+  while IFS=$'\t' read -r namespace pod container which _; do
+    check "${namespace}/${pod}: last 40 lines ${container} wrote before it ended" "${kube[@]}" logs -n "$namespace" "$pod" -c "$container" --tail 40 "--previous=$([ "$which" = previous ] && echo true || echo false)"
+  done < <(crashed_platform_containers "${state_dir}/pods.json")
 }
 
 report_metal_nodes() {
@@ -357,6 +419,13 @@ summarize() {
 main() {
   case "${1:-}" in
     --redact-test) redact; exit 0 ;;
+    --failures-from)
+      [ -n "${3:-}" ] || { echo "$usage" >&2; exit 2; }
+      last_endings "$2"
+      failed_jobs "$3"
+      crashed_platform_containers "$2"
+      exit 0
+      ;;
     --install-tools)
       [ -n "${2:-}" ] || { echo "$usage" >&2; exit 2; }
       tool_dir="$2"
@@ -389,6 +458,7 @@ main() {
   done
   report_metal_nodes
   report_etcd
+  report_etcd_health
   report_disk_kms
   report_kube_system_via_talos
   report_kubernetes
