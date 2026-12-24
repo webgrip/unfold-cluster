@@ -111,12 +111,13 @@ monthly change the target adds.
 | E46 | Grafana plugin source (`grafana.com`, redirecting to `storage.googleapis.com`) | U→X | Grafana downloads its one plugin, the VictoriaLogs data source, when its pod starts | A new Grafana pod starts without the logs data source; metrics and alerting are untouched | **No:** it can only serve a plugin to Grafana, which reads but cannot change the cluster | Egress allowed by name for Grafana only | c | Bake the plugin into a mirrored image or serve it from Zot | S | 0,00 |
 | E47 | Off-site uptime-kuma (`uptime.webgrip.dev`, on garage-fsn1) | U→X | The dead-man's switch: Alertmanager pushes `Watchdog` every two minutes | Nothing pages when Unfold's alerting itself dies | **No:** it only receives pushes | The homelab's blackbox exporter also reads `Watchdog` through `query.ops.unfoldhq.dev` | a | Keep; its push monitor becomes declarative | S | 0,00 |
 | E48 | ClickUp (staging's tracker, the *Staging fixture* List) | U→X, X→U | Staging's ploegd and Unfold read the List, assign, comment and move statuses with the Ploeg bot's token, a copy of the homelab's; ClickUp's webhook posts to `/webhooks/tracker/clickup` | Staging takes no new work; Runs in flight finish | **No:** it steers staging Runs, which treat tracker text as untrusted; no infrastructure write | HMAC on webhooks, ploegd re-reads the API; only the bot's assignment dispatches, and only on this List; the token also reaches the homelab's Lists | c | Stays for staging | – | 0,00 |
+| E51 | Hetzner Object Storage in Nuremberg (`nbg1.your-objectstorage.com`), bucket `unfold-cnpg` | U→X | The Postgres write-ahead log, daily base backups and the weekly restore drill of every database with the backup component ([postgres databases](../runbooks/postgres-databases.md#backups)) | Databases keep running and keep their write-ahead log until the volume fills; `UnfoldPostgresVolumeFilling` fires before that | **No**, but whoever holds the provider account can read the backups | The writer may not delete and the reader may not write, by bucket policy; `prepare-cnpg-backup-bucket.sh` proves both | a | A second copy at OVHcloud (RFC 0001) | M | 6,49 |
 
 ## Classification
 
 | Class | Items |
 | --- | --- |
-| (a) stays external, fine | E29 Hetzner Cloud API, E30 Hetzner account, E31 Robot, E32 metadata, E33 Let's Encrypt, E40 NTP, E43 Google Workspace, E44 model providers, E45 the offline seed; E27 Cloudflare with (c) |
+| (a) stays external, fine | E29 Hetzner Cloud API, E30 Hetzner account, E31 Robot, E32 metadata, E33 Let's Encrypt, E40 NTP, E43 Google Workspace, E44 model providers, E45 the offline seed, E51 Hetzner Object Storage; E27 Cloudflare with (c) |
 | (b) moves into Unfold | E01 OpenBao, E08 the infra runner (as a second pool), E10 the variables, E12 the DNS records the apply needs, E19 LiteLLM, E39 discovery (off), E36 Zot (done) |
 | (c) keeps, Unfold degrades gracefully | E02 to E05 (Forgejo, its key, Actions, the GitHub mirror), E07, E09, E11, E14 to E18, E20 to E23, E25, E26 with (d), E28, E34, E35, E37, E41, E42 |
 | (d) replaced outside the homelab | E06 the Kata image copy, E13 Authentik by Google, E24 garage-fsn1 by two object-storage providers, E26's second KMS, E38 the installer mirror |
@@ -150,6 +151,7 @@ at its row.
 | `harbor.webgrip.dev` | E09 |
 | `authentik.webgrip.dev` | E13; staging's Unfold signs people in through it, by `authentik-relay` and the homelab gateway's 443 |
 | `s3-offsite.webgrip.dev` | E24 |
+| `nbg1.your-objectstorage.com` | E51 |
 | `github.com` | E05, E41, E42 |
 | `api.hetzner.cloud` | E29 |
 | `robot-ws.your-server.de` | E31 |

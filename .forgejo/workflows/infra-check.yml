@@ -77,6 +77,10 @@ jobs:
         working-directory: .
         run: ./scripts/test-set-etcd-backup-lifecycle.sh
 
+      - name: Test that the Postgres backup bucket's keys are proven to be limited before they are stored
+        working-directory: .
+        run: ./scripts/test-prepare-cnpg-backup-bucket.sh
+
       - name: Test the rebuild drill's guard and teardown
         working-directory: .
         run: ./scripts/test-rebuild-drill.sh

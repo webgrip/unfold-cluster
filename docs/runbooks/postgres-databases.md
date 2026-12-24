@@ -94,24 +94,25 @@ The decision is RFC 0001 step 3's: order the object storage.
 
 ### Turning backups on
 
-1. In the Hetzner Console, in the separate project ADR 0015 names for backups, create the bucket
-   `unfold-cnpg` in `nbg1`. The Console has no lifecycle rules; put the 35-day expiry on it through
-   the S3 API ([Hetzner](https://docs.hetzner.com/storage/object-storage/howto-protect-objects/manage-lifecycle/)).
-2. Create two S3 key pairs, a writer and a reader. Every pair reads and writes every bucket of its
-   project until a bucket policy narrows it, so also give the bucket a policy that denies the writer
-   `s3:DeleteObject` and denies the reader every write
-   ([Hetzner](https://docs.hetzner.com/storage/object-storage/faq/s3-credentials/)). Until that
-   policy exists, a stolen writer key can erase the history.
-3. Seed them from a homelab-cluster checkout:
+1. In the [Hetzner Console](https://console.hetzner.com/projects), in the separate project ADR 0015
+   names for backups, generate two pairs of S3 credentials (Security, S3 credentials): `writer` and
+   `reader`. The first bucket starts the Object Storage subscription.
+2. From a checkout of this repository, signed in to OpenBao, with the project's id from the
+   Console's address:
 
 ```sh
-cd ~/projects/webgrip/homelab-cluster
-just secret-set unfold-main/cnpg-backup/hetzner-nbg1-writer access-key-id
-just secret-set unfold-main/cnpg-backup/hetzner-nbg1-writer secret-access-key
-just secret-set unfold-main/cnpg-backup/hetzner-nbg1-reader access-key-id
-just secret-set unfold-main/cnpg-backup/hetzner-nbg1-reader secret-access-key
+BAO_ADDR=http://unfold-gateway.webgrip.dev:8200 bao login -method=oidc
+./scripts/prepare-cnpg-backup-bucket.sh <project id>
 ```
 
+   It asks for both pairs without showing them, creates `unfold-cnpg` in `nbg1`, expires objects
+   after 35 days, and sets a bucket policy: the writer may not delete, the reader may not write, and
+   neither may change that. Every Hetzner pair can do everything in its project until such a policy
+   exists, so without it a stolen writer key could erase the history. The script proves each rule
+   with a real request before it stores the pairs in `secret/unfold-main/cnpg-backup/`, and stops
+   when one does not hold. Running it again is safe.
+3. To change the policy or the expiry later, generate a third pair for the occasion and delete it
+   afterwards: the two pairs in use are locked out on purpose.
 4. Merge the pull request that includes the component. CloudNativePG restarts each database once to
    add the sidecar, so ploegd and LiteLLM lose their database for under a minute.
 5. A database that already runs misses its first backup: the `ScheduledBackup` starts one at once,
