@@ -34,10 +34,35 @@ spec:
       expression: "'ploeg.webgrip.dev/isolation-class'"
     - name: strictness
       expression: "{'': 0, 'standard': 1, 'hardened': 2, 'isolated': 3}"
-    - name: runtimeClassByIsolationClass
-      expression: "{'standard': '', 'hardened': 'gvisor', 'isolated': 'kata'}"
-    - name: runtimeClassByNamespace
-      expression: "{'ci': 'gvisor'}"
+    - name: runtimeClassesByIsolationClass
+      expression: "{'standard': [], 'hardened': ['gvisor'], 'isolated': ['kata']}"
+    - name: runtimeClassesByNamespace
+      expression: >-
+        {
+          'ci': ['gvisor'],
+          'unfold-staging-workers': ['gvisor', 'gvisor-runs'],
+          'unfold-staging-workspaces': ['gvisor', 'gvisor-runs'],
+          'unfold-production-workers': ['gvisor-runs'],
+          'unfold-production-workspaces': ['gvisor-runs']
+        }
+    - name: credentialHoldersBesideAgents
+      expression: "['unfold-production-workers/Deployment/ploeg-credential-gateway']"
+    - name: controllingOwners
+      expression: >-
+        object.metadata.?ownerReferences.orValue([]).filter(o, o.?controller.orValue(false))
+    - name: podTemplateHash
+      expression: object.metadata.?labels[?'pod-template-hash'].orValue('')
+    - name: workload
+      expression: >-
+        variables.controllingOwners.size() != 1
+        ? request.namespace + '/' + object.kind + '/' + object.metadata.name
+        : (variables.controllingOwners[0].kind == 'ReplicaSet' && variables.podTemplateHash != ''
+            && variables.controllingOwners[0].name.endsWith('-' + variables.podTemplateHash)
+          ? request.namespace + '/Deployment/' + variables.controllingOwners[0].name.substring(0,
+              variables.controllingOwners[0].name.size() - variables.podTemplateHash.size() - 1)
+          : request.namespace + '/' + variables.controllingOwners[0].kind + '/' + variables.controllingOwners[0].name)
+    - name: holdsCredentials
+      expression: variables.workload in variables.credentialHoldersBesideAgents
     - name: podIsolationClass
       expression: variables.podLabels[?variables.isolationClassLabel].orValue('')
     - name: namespaceIsolationClass
@@ -48,32 +73,59 @@ spec:
         variables.strictness[?variables.podIsolationClass].orValue(99)
         >= variables.strictness[?variables.namespaceIsolationClass].orValue(99)
         ? variables.podIsolationClass : variables.namespaceIsolationClass
-    - name: namespaceRuntimeClass
-      expression: variables.runtimeClassByNamespace[?namespaceObject.metadata.name].orValue('')
+    - name: namespaceRuntimeClasses
+      expression: variables.runtimeClassesByNamespace[?namespaceObject.metadata.name].orValue([])
     - name: sandboxed
-      expression: variables.isolationClass != '' || variables.namespaceRuntimeClass != ''
-    - name: requiredRuntimeClass
       expression: >-
-        variables.runtimeClassByIsolationClass[?variables.isolationClass].orValue('') != ''
-        ? variables.runtimeClassByIsolationClass[variables.isolationClass]
-        : variables.namespaceRuntimeClass
+        !variables.holdsCredentials
+        && (variables.isolationClass != '' || variables.namespaceRuntimeClasses.size() > 0)
+    - name: runtimeClass
+      expression: variables.spec.?runtimeClassName.orValue('')
+    - name: allowedRuntimeClasses
+      expression: >-
+        variables.holdsCredentials ? [''] :
+        (variables.isolationClass == 'isolated' || variables.namespaceRuntimeClasses.size() == 0
+          ? variables.runtimeClassesByIsolationClass[?variables.isolationClass].orValue([])
+          : variables.namespaceRuntimeClasses)
+    - name: toleratesRunsPool
+      expression: >-
+        variables.spec.?tolerations.orValue([]).exists(t,
+          (t.?key.orValue('') == 'node.webgrip.io/pool'
+            && (t.?operator.orValue('Equal') == 'Exists' || t.?value.orValue('') == 'runs'))
+          || ((variables.sandboxed || variables.holdsCredentials)
+            && t.?key.orValue('') == '' && t.?operator.orValue('Equal') == 'Exists'))
+    - name: evictableByAutoscaler
+      expression: >-
+        object.metadata.?annotations[?'cluster-autoscaler.kubernetes.io/safe-to-evict'].orValue('') != 'false'
   validations:
     - expression: >-
-        variables.isolationClass == '' || variables.isolationClass in variables.runtimeClassByIsolationClass
+        variables.isolationClass == '' || variables.isolationClass in variables.runtimeClassesByIsolationClass
       messageExpression: >-
         'unknown isolation class ' + variables.isolationClass + '; known: '
-        + variables.runtimeClassByIsolationClass.map(k, k).join(', ')
+        + variables.runtimeClassesByIsolationClass.map(k, k).join(', ')
       reason: Forbidden
     - expression: >-
-        variables.requiredRuntimeClass == ''
-        || variables.spec.?runtimeClassName.orValue('') == variables.requiredRuntimeClass
+        variables.allowedRuntimeClasses.size() == 0 || variables.runtimeClass in variables.allowedRuntimeClasses
       messageExpression: >-
-        'this workload must run under runtimeClassName ' + variables.requiredRuntimeClass
-        + ', not ' + variables.spec.?runtimeClassName.orValue('the node default')
+        variables.holdsCredentials
+        ? variables.workload + ' holds credentials and runs outside the sandboxes, on the node default runtime, not ' + variables.runtimeClass
+        : 'this workload must run under runtimeClassName ' + variables.allowedRuntimeClasses.join(' or ')
+          + ', not ' + (variables.runtimeClass == '' ? 'the node default' : variables.runtimeClass)
       reason: Forbidden
     - expression: >-
         !variables.sandboxed || variables.spec.?automountServiceAccountToken.orValue(true) == false
       message: sandboxed workloads must set automountServiceAccountToken to false.
+      reason: Forbidden
+    - expression: >-
+        'gvisor-runs' in variables.allowedRuntimeClasses
+        || (variables.runtimeClass != 'gvisor-runs' && !variables.toleratesRunsPool)
+      messageExpression: >-
+        'the runs pool holds Unfold agents only; ' + variables.workload
+        + ' may not use runtimeClassName gvisor-runs or tolerate node.webgrip.io/pool=runs'
+      reason: Forbidden
+    - expression: >-
+        object.kind != 'Pod' || variables.runtimeClass != 'gvisor-runs' || !variables.evictableByAutoscaler
+      message: a pod on the runs pool must carry cluster-autoscaler.kubernetes.io/safe-to-evict "false", or the autoscaler can drain it in the middle of its work.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

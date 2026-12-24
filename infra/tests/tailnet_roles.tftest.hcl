@@ -77,6 +77,7 @@ run "each_worker_joins_with_its_pools_role_tag" {
   command = plan
 
   variables {
+    autoscaled_worker_pools = ["ci"]
     worker_pools = {
       unfold = {
         server_type = "cx33"
