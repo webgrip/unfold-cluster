@@ -59,7 +59,7 @@ raises its count, is a CPX32 at €35.99 a month ([ADR 0013](adr/0013-control-pl
 | --- | --- | --- |
 | `alerting/rules/cluster.yaml`: delivery (Watchdog, metrics, logs, remote write, volumes, notifications), platform (nodes, API servers, etcd, Flux, certificates, etcd backups, Tetragon), the CI autoscaler | `vmalert-metrics` | `vmsingle` |
 | `alerting/rules/supply-chain.yaml`: vulnerabilities, secrets in images, the scanner, unsigned webgrip images, the signature webhook | `vmalert-metrics` | `vmsingle` |
-| `alerting/rules/runtime.yaml`: the 14 Tetragon detections ([runtime security](runbooks/runtime-security.md#the-alerts)) | `vmalert-logs` | `vlsingle-logs` |
+| `alerting/rules/runtime.yaml`: the 14 Tetragon detections ([runtime security](runbooks/runtime-security.md#the-alerts)), and `alloy-metrics` restarting in a loop, read from its log because its metrics are what is missing | `vmalert-logs` | `vlsingle-logs` |
 | `alerting/rules/audit.yaml`: the break-glass certificate ([kubernetes login](runbooks/kubernetes-login.md#break-glass)) | `vmalert-audit` | `vlsingle-audit` |
 
 Alertmanager (`alerting/alertmanager.yml`):

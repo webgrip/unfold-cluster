@@ -396,3 +396,18 @@ groups:
             First actions:
             - Find the noisiest binary: `{cluster="unfold", source="tetragon", node="<node>"} | stats by (binary) count()`.
           runbook_url: "https://forgejo.webgrip.dev/webgrip/unfold-cluster/src/branch/main/docs/runbooks/runtime-security.md#events-dropped"
+  - name: unfold-metrics-collection
+    type: vlogs
+    interval: 5m
+    rules:
+      - alert: UnfoldMetricsCollectorRestarting
+        expr: >-
+          _time:30m {cluster="unfold", source="pod", namespace="observability"} app:="alloy-metrics" "now listening for http traffic" | stats by (pod) count() as starts | filter starts:>=3
+        for: 0m
+        labels:
+          severity: critical
+          cluster: unfold
+          team: platform
+        annotations:
+          summary: "alloy-metrics on Unfold started {{ $value }} times in 30 minutes, so metric alerts cannot be trusted"
+          description: "alloy-metrics collects every metric. While it restarts in a loop only a few scrapes land between two starts: too few for an alert that must hold for minutes, and too many for UnfoldMetricsAbsent. This alert reads the pod's log instead of a metric. Runbook: docs/runbooks/observability.md#no-metrics."
