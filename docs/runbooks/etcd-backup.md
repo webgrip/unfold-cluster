@@ -7,7 +7,7 @@ The CronJob `etcd-backup/etcd-backup` takes a snapshot of etcd every six hours t
 | Signal | Says |
 | --- | --- |
 | `UnfoldEtcdBackupStale` | no run succeeded for 7 hours |
-| `etcd-backup-check`, step "Download the newest snapshot and refuse a stale one" | the newest snapshot in the bucket is older than 7 hours |
+| `etcd-backup-check`, step "Download the newest snapshot and refuse a stale one" | the newest snapshot in the bucket is older than 7 hours, is empty, or cannot be downloaded; the message says which |
 | `etcd-backup-check`, step "Refuse a bucket with less than a day of room left" | fewer than four more snapshots fit under the bucket's quota |
 
 The alert needs the cluster's own metrics. The workflow does not, so believe the workflow when the two disagree.
@@ -23,6 +23,10 @@ A failed run leaves its pods behind, because the Job uses `restartPolicy: Never`
 The log ends with `LMDB: No space left on device`. garage-fsn1 keeps every bucket and Garage's own database on one disk, so nothing can be stored there any more, whatever the quotas say. This stopped the backups on 2026-12-21. Only the server's owner can make room: [emergency relief](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/docs/techdocs/docs/runbooks/garage-offsite.md#emergency-relief) in the homelab's runbook.
 
 Do not run an `infra` apply until a backup succeeds again. OpenTofu keeps its state on the same disk, so an apply can change servers and then fail to record it.
+
+## Snapshots from December 2026
+
+Garage before v2.3.0 answered success for uploads it could not write to the full disk and kept an empty file, so a snapshot that is listed can still be unreadable. The server was full most of the time from 9 to 24 December 2026 ([what happened](https://forgejo.webgrip.dev/webgrip/homelab-cluster/pulls/1130)). Do not rely on a snapshot from 27 November to 24 December 2026 without opening it first. The daily check never read one of them: until 25 December it could not download a snapshot at all, because it signed the colons in the name differently from the address it sent.
 
 ## The bucket is full
 

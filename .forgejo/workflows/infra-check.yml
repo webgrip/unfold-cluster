@@ -81,6 +81,10 @@ jobs:
         working-directory: .
         run: ./scripts/test-open-etcd-snapshot.sh
 
+      - name: Test that the newest etcd snapshot is found and downloaded
+        working-directory: .
+        run: ./scripts/test-fetch-newest-etcd-snapshot.sh
+
       - name: Test the check that the etcd backup bucket has room left
         working-directory: .
         run: ./scripts/test-check-etcd-bucket-room.sh

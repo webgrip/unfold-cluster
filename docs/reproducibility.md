@@ -147,6 +147,7 @@ To switch it off again, set `REBUILD_DRILL` to `disabled` the same way.
 | The escrowed bundle restores the same CAs, keys and secrets | `scripts/test-talos-secrets-escrow.sh`: generates secrets, escrows, imports into an empty state, compares every field |
 | OpenBao writes keep other properties, skip unchanged values, refuse wrong kinds and never print values | `scripts/test-openbao-kv.sh` |
 | The lifecycle rule is the exact one, signed for Garage, the secret key never on the command line | `scripts/test-set-etcd-backup-lifecycle.sh` |
+| The newest etcd snapshot is found and downloaded; a stale, empty or refused one fails with the reason | `scripts/test-fetch-newest-etcd-snapshot.sh` |
 | A backup bucket with less than a day of room, or a listing that cannot be trusted, fails | `scripts/test-check-etcd-bucket-room.sh` |
 | An etcd snapshot opens with or without compression, and a damaged one is refused | `scripts/test-open-etcd-snapshot.sh` |
 | The diagnose report names what crashed or failed and never prints an application's log | `scripts/test-diagnose-failures.sh` |
