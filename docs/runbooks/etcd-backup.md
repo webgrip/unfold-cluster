@@ -30,7 +30,9 @@ Garage before v2.3.0 answered success for uploads it could not write to the full
 
 ## The bucket is full
 
-Garage refuses new objects once a bucket reaches its quota, and deletes still work. The quota is 5 GiB. It is declared in homelab-cluster's `garage-fsn1/state.yaml` and only its owner can change it; `QUOTA_MIB` in the workflow repeats it, so change both together. The lifecycle rule expires snapshots after 30 days, which is about 120 snapshots, so the quota is reached when a snapshot averages more than 42 MiB. In December 2026 an uncompressed snapshot was 243 MiB, of which etcd used 105 MiB. `etcd-backup-check` prints the size of the newest one.
+Garage refuses new objects once a bucket reaches its quota, and deletes still work. Only the server's owner can change the quota. homelab-cluster's `garage-fsn1/state.yaml` declares 5 GiB for this bucket, but its [reconcile script](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/scripts/garage-offsite-reconcile.sh) holds a bucket that is fuller than that at its usage plus 20 GiB. The live quota is therefore at least 20 GiB, and that is what `QUOTA_MIB` in the workflow holds. A snapshot still landed on 2026-12-25 with 18 GiB in the bucket. Change `QUOTA_MIB` when `quotaHeadroom` or the declared size changes there.
+
+The lifecycle rule expires snapshots after 30 days, which is about 120 snapshots, so 20 GiB is reached when a snapshot averages more than 170 MiB. In December 2026 an uncompressed snapshot was 244 MiB, of which etcd used 105 MiB. `etcd-backup-check` prints the size of the newest one.
 
 Two ways out:
 

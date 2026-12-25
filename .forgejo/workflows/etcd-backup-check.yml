@@ -23,7 +23,7 @@ env:
   BUCKET: unfold-cluster-etcd
   PREFIX: unfold-main
   MAX_AGE_HOURS: "7"
-  QUOTA_MIB: "5120"
+  QUOTA_MIB: "20480"
   S3_ENDPOINT: ${{ vars.STATE_ENDPOINT }}
   S3_REGION: ${{ vars.STATE_REGION }}
 

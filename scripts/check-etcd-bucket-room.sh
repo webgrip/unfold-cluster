@@ -8,8 +8,8 @@ snapshots it holds, their total size and the newest one's size. Fails when
 fewer than a day of snapshots of that size still fit under the bucket's quota,
 because a full bucket refuses every new backup.
 
-Environment: QUOTA_MIB, the bucket's quota as homelab-cluster declares it in
-garage-fsn1/state.yaml. Optional: SNAPSHOTS_PER_DAY (default 4)."
+Environment: QUOTA_MIB, the least the bucket's quota can be according to
+homelab-cluster's garage-fsn1/state.yaml. Optional: SNAPSHOTS_PER_DAY (default 4)."
 
 case "${1:-}" in
   -h | --help) echo "${usage}"; exit 0 ;;
