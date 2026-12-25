@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly encrypted_snapshot="${1:?usage: verify-etcd-snapshot.sh <snapshot.snap.age>}"
+readonly encrypted_snapshot="${1:?usage: verify-etcd-snapshot.sh <encrypted-snapshot>}"
 readonly age_identity_file="${AGE_IDENTITY_FILE:?AGE_IDENTITY_FILE must point at the age private key}"
 readonly required_keys="${REQUIRED_KEYS:-/registry/namespaces/kube-system /registry/namespaces/flux-system}"
 readonly corrupt_on_purpose="${CORRUPT_ON_PURPOSE:-false}"
+
+scripts_dir="$(cd "$(dirname "$0")" && pwd)"
+readonly scripts_dir
 
 workdir="$(mktemp -d)"
 etcd_pid=""
@@ -23,9 +26,8 @@ fail() {
   exit 1
 }
 
-decrypt_snapshot() {
-  age --decrypt --identity "$age_identity_file" --output "$workdir/snapshot.db" "$encrypted_snapshot" \
-    || fail "cannot decrypt $encrypted_snapshot with the restore key"
+open_snapshot() {
+  AGE_IDENTITY_FILE="$age_identity_file" "$scripts_dir/open-etcd-snapshot.sh" "$encrypted_snapshot" "$workdir/snapshot.db"
 }
 
 flip_bytes_in_the_middle() {
@@ -33,7 +35,7 @@ flip_bytes_in_the_middle() {
   size="$(stat -c %s "$workdir/snapshot.db")"
   printf '\xde\xad\xbe\xef\xde\xad\xbe\xef' \
     | dd of="$workdir/snapshot.db" bs=1 seek=$((size / 2)) conv=notrunc status=none
-  echo "corrupted the decrypted snapshot on purpose; every check after this must fail"
+  echo "corrupted the opened snapshot on purpose; every check after this must fail"
 }
 
 report_snapshot_status() {
@@ -89,7 +91,7 @@ require_cluster_keys() {
   echo "restored etcd serves $registry_keys Kubernetes objects"
 }
 
-decrypt_snapshot
+open_snapshot
 if [ "$corrupt_on_purpose" = "true" ]; then
   flip_bytes_in_the_middle
 fi

@@ -108,5 +108,5 @@ The traffic is plain HTTP inside the cluster. Pod-to-pod traffic across nodes is
 
 - `kubectl -n zot get pods,pvc,job` — `zot-0` Running and Ready, `zot-data` Bound, the Job Complete (or recently deleted).
 - `kubectl -n zot logs zot-0 | grep -i error` — no errors except `image is filtered out by sync config`, which is a pull of a missing `webgrip/` image.
-- From a pod in `ci`: `regctl manifest head zot.zot.svc.cluster.local:5000/ghcr.io/siderolabs/talos-backup@sha256:05c86663b251a407551dc948097e32e163a345818117eb52c573b0447bd0c7a7` prints the same digest.
+- From a pod in `ci`: `regctl manifest head zot.zot.svc.cluster.local:5000/ghcr.io/siderolabs/talos-backup@sha256:3635df0be0862d71bba7a34dca3e7f7c790887f5c5d0129002191c4c2d92dd15` prints the same digest.
 - The authorisation matrix above was run against this exact configuration (Zot v2.1.22) before it merged: anonymous push 401, `ci` push to a mirror path 403, `ci` delete 403, `ci` push to `webgrip/` accepted, anonymous read 200, and a missing `webgrip/` image 404 without an upstream lookup.

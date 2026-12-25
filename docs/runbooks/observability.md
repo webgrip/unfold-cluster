@@ -40,13 +40,20 @@ homelab's `UnfoldAlertingSilent` pages:
 
 ## No metrics
 
-`UnfoldMetricsAbsent` or `UnfoldRemoteWriteBacklog`: `alloy-metrics` does not write to `vmsingle`.
+`UnfoldMetricsAbsent`, `UnfoldMetricsCollectorRestarting` or `UnfoldRemoteWriteBacklog`: `alloy-metrics` does not write to `vmsingle`, or not all the time.
 
 * `kubectl -n observability logs deploy/alloy-metrics | grep -i "error\|remote"`.
 * Its debug UI: `kubectl -n observability port-forward deploy/alloy-metrics 12345` and open
   `http://localhost:12345`; a red component names the failing scrape or write.
 * A target missing from `up`: Hubble's verdicts for `observability/alloy-metrics` show a Cilium
   drop (each scraped namespace admits alloy-metrics on its metrics port, `networkpolicy-metrics.yaml`).
+* `OOMKilled` within seconds of every start: it runs out of memory while it reads its write-ahead
+  log back. That log sits on an `emptyDir`, which survives a container restart, so each start reads
+  the same log and dies again. Delete the pod: the new one starts with an empty log and loses only
+  the samples it had not sent. If it comes back, raise the memory limit in
+  `app/alloy/metrics/deployment.yaml`. In December 2026 this loop ran for thousands of restarts at a
+  limit of 768 MiB. `UnfoldMetricsAbsent` was no help, because a few scrapes landed between two
+  starts; `UnfoldMetricsCollectorRestarting` counts the starts in the pod's log instead.
 
 ## Logs dropped
 

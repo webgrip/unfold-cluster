@@ -97,7 +97,7 @@ Each row gives one replica. "Pool" is where it runs today, then where it should 
 | trivy-server | trivy-system | unfold → system | 1 | 50m / 256Mi | 1 / 1.5Gi |  | S0 | 50m / 256Mi, limit 1 / 1.5Gi | 27 MiB idle; homelab 129 MiB |  |
 | trivy scan job (one at a time) | trivy-system | unfold → system | 1 | 100m / 256Mi | none / 1Gi |  | S0 | set by the operator, sizeLimit by trivy-scan-job-defaults | 256 MiB to 1 GiB |  |
 | trivy-report-shipper | trivy-system | unfold → system | 1 | 10m / 48Mi | none / 256Mi |  | S0 | 10m / 48Mi, limit 256Mi | 18 MiB |  |
-| gvisor-probe / kata-probe (CronJobs) | sandbox-probes | metal | 1 | 10m / 16Mi | none / 64Mi |  | S0 | 10m / 16Mi, limit 64Mi | Pending until a node with runtime.webgrip.io/kvm exists |  |
+| gvisor-probe / kata-probe (CronJobs) | sandbox-probes | metal | 1 | 10m / 16Mi | none / 64Mi |  | S0 | 10m / 16Mi, limit 64Mi | suspended until a node with runtime.webgrip.io/kvm exists |  |
 | runtime-security canary (CronJob) | runtime-security-canary | unfold → system | 1 | 10m / 16Mi | none / 64Mi |  | S0 | repo | short-lived |  |
 | forgejo-runner job (runner + rootless BuildKit, gvisor) | ci | unfold → ci | 1 | 1550m / 3136Mi | none / 8Gi |  | S0 | runner 1 / 2Gi, buildkitd 500m / 1Gi, two init sidecars; limits 4Gi + 4Gi; overhead 50m / 64Mi | no run yet in production |  |
 | alloy agent | observability | every node | per node | 30m / 128Mi | none / 384Mi |  | S1 | coming | homelab alloy-agent 181-381 MiB with 228 pods; 77m mean |  |
