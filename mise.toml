@@ -8,14 +8,18 @@ uv = "0.12.24"
 "aqua:derailed/k9s" = "0.50.18"
 
 [tasks.agents-install]
-run = "uvx --from 'git+https://forgejo.webgrip.dev/webgrip/agent-standards.git@v0.7.2#subdirectory=cli' agentstd install"
-description = "Install the agent-standards packages pinned in apm.yml and compile .apm into .claude/rules and AGENTS.md"
+run = "uvx --from 'git+https://forgejo.webgrip.dev/webgrip/agent-instructions.git@v0.6.0#subdirectory=cli' agentstd install"
+description = "Install the agent-instructions collections pinned in apm.yml and compile .apm into .claude/rules and AGENTS.md"
 
 [tasks.agents-check]
-run = "uvx --from 'git+https://forgejo.webgrip.dev/webgrip/agent-standards.git@v0.7.2#subdirectory=cli' agentstd check"
+run = "uvx --from 'git+https://forgejo.webgrip.dev/webgrip/agent-instructions.git@v0.6.0#subdirectory=cli' agentstd check"
 description = "Fail when a generated agent file differs from .apm and apm.lock.yaml, CLAUDE.md imports anything, or the session budget is exceeded"
 
 [tasks.wellhead]
 run = "{{config_root}}/scripts/wellhead.sh"
 env = { BAO_ADDR = "http://unfold-gateway.webgrip.dev:8200" }
 description = "Run wellhead (pinned in scripts/wellhead.sh, downloaded on first use) against this cluster and the homelab OpenBao: mise run wellhead -- missing --verify, or -- seed <namespace>/<name>"
+
+[tasks.agents-setup]
+run = "uvx --from 'git+https://forgejo.webgrip.dev/webgrip/agent-instructions.git@v0.6.0#subdirectory=cli' agentstd setup"
+description = "Everything a developer needs once: tools, the agent files, and a diagnosis of this machine"
