@@ -143,8 +143,9 @@ In one pull request, once all of these hold:
 1. A trusted job signs what CI pushes to Zot `webgrip/**` (or nothing runs from Zot's `webgrip/`
    path), and every webgrip image that runs here passes: no `fail` result in
    `kyverno_image_validating_policy_results_total` for 7 days.
-2. Kyverno runs three admission replicas on the control planes (RFC 0001), with the
-   PodDisruptionBudget.
+2. Kyverno runs three admission replicas on three nodes (RFC 0001), with the PodDisruptionBudget.
+   They prefer the system pool and the hub, and fall back to the control planes (ADR 0013,
+   2026-12-26).
 3. The pull request changes `validationActions` to `[Deny]` and `failurePolicy` to `Fail`, and
    adds `kube-system`, `flux-system` and `kyverno` to the webhook's excluded namespaces if they are
    not already excluded (they are, in `config.webhooks`).

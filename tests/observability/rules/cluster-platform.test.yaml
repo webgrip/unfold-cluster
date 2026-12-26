@@ -305,3 +305,18 @@ tests:
       - eval_time: 50m
         alertname: UnfoldTetragonGone
         exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'go_cpu_classes_gc_total_cpu_seconds_total{cluster="unfold",job="apiserver",instance="10.64.0.11:6443"}'
+        values: "0+96x60"
+      - series: 'go_cpu_classes_gc_total_cpu_seconds_total{cluster="unfold",job="apiserver",instance="10.64.0.13:6443"}'
+        values: "0+12x60"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: UnfoldAPIServerCollectingGarbage
+        exp_alerts: []
+      - eval_time: 55m
+        alertname: UnfoldAPIServerCollectingGarbage
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: unfold, team: platform, job: apiserver, instance: "10.64.0.11:6443"}

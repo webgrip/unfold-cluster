@@ -104,8 +104,8 @@ run "the_api_server_controller_manager_and_scheduler_request_what_they_use" {
   }
 
   assert {
-    condition     = one([for patch in local.control_plane_component_requests_patches : yamldecode(patch) if yamldecode(patch).kind == "KubeAPIServerConfig"]).env == { GOMEMLIMIT = "1400MiB" }
-    error_message = "the API server runs with GOMEMLIMIT=1400MiB, so its garbage collector works before a 4 GB control plane runs out and the kernel kills it (ADR 0013, 2026-10-26)"
+    condition     = one([for patch in local.control_plane_component_requests_patches : yamldecode(patch) if yamldecode(patch).kind == "KubeAPIServerConfig"]).env == { GOMEMLIMIT = "1600MiB" }
+    error_message = "the API server runs with GOMEMLIMIT=1600MiB: low enough that its garbage collector works before a 4 GB control plane runs out, and far enough above its live heap that the collector does not run without pause (ADR 0013, 2026-12-26)"
   }
 
   assert {
