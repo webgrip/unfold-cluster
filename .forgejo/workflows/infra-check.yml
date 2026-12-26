@@ -77,6 +77,22 @@ jobs:
         working-directory: .
         run: ./scripts/test-set-etcd-backup-lifecycle.sh
 
+      - name: Test that an etcd snapshot opens whether or not it was compressed
+        working-directory: .
+        run: ./scripts/test-open-etcd-snapshot.sh
+
+      - name: Test that the newest etcd snapshot is found and downloaded
+        working-directory: .
+        run: ./scripts/test-fetch-newest-etcd-snapshot.sh
+
+      - name: Test the check that the etcd backup bucket has room left
+        working-directory: .
+        run: ./scripts/test-check-etcd-bucket-room.sh
+
+      - name: Test what the diagnose report says about failures
+        working-directory: .
+        run: ./scripts/test-diagnose-failures.sh
+
       - name: Test the rebuild drill's guard and teardown
         working-directory: .
         run: ./scripts/test-rebuild-drill.sh

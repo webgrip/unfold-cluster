@@ -1,8 +1,9 @@
 # CI autoscaler: an overflow node that exists only while CI needs it
 
-Up to two CI jobs run on the hub worker `unfold-app-1`. When a third is Pending, the Kubernetes
-cluster-autoscaler creates one CPX42 in Nuremberg for the `ci` pool, the job runs there under gVisor,
-and about ten minutes after the last job the server is deleted again. The decision and its costs
+CI jobs run on the `ci` pool only, first on its fixed node `unfold-ci-1`, which stays for now. When a
+job is Pending because that node is full, the Kubernetes cluster-autoscaler creates one more CPX42 in
+Nuremberg for the pool, the job runs there under gVisor, and about ten minutes after its last job that
+server is deleted again. The autoscaler never touches `unfold-ci-1`. The decision and its costs
 are [ADR 0004](../adr/0004-ci-baseline-on-the-hub-and-autoscaled-overflow.md); the runners
 themselves are [ci-runners](ci-runners.md).
 
@@ -36,7 +37,7 @@ The recipe checks the token against the Hetzner API before it writes OpenBao
 policy (homelab `kubernetes/apps/security/openbao/bootstrap/ci-unfold-cluster.hcl`) lets the infra
 workflow read it; the next apply writes it into the cluster. After a rotation, run an apply, then
 delete the old token in the Hetzner Console. Until the token exists the apply writes no autoscaler
-Secret and the autoscaler pod waits in `CreateContainerConfigError`; CI still runs on the hub.
+Secret and the autoscaler pod waits in `CreateContainerConfigError`; CI still runs on `unfold-ci-1`.
 
 Never raise the autoscaler's log level to 5 or more: at that level the provider logs every Hetzner
 request with its headers, the token included.
@@ -67,20 +68,20 @@ Merge order: the homelab policy commit (done), then the unfold-cluster pull requ
    `$K -n cluster-autoscaler get pods -o wide` and `$K -n keda get pods -o wide` show every pod
    `Running` on an `unfold-cp-*` node. `$K -n cluster-autoscaler logs deploy/cluster-autoscaler-hetzner-cluster-autoscaler | grep -i 'node group'`
    names `ci` with min 0 and max 1. `$K -n ci get scaledjob forgejo-runner` shows `READY True`.
-2. **The hub is a gVisor node.** `$K get node unfold-app-1 -L runtime.webgrip.io/gvisor` shows `true`.
-3. **One job stays on the hub, with no scale-up.** In Forgejo, `webgrip/unfold-cluster`, Actions,
+2. **The fixed CI node is a gVisor node.** `$K get node unfold-ci-1 -L node.webgrip.io/pool,runtime.webgrip.io/gvisor` shows `ci` and `true`.
+3. **One job stays on the fixed node, with no scale-up.** In Forgejo, `webgrip/unfold-cluster`, Actions,
    `ci-smoke`, Run workflow on `main`, once. Within about 30 s `$K -n ci get pods -o wide` shows one
-   pod on `unfold-app-1`. The run is green and its first step prints `node: unfold-app-1`, a `/proc/version`
+   pod on `unfold-ci-1`. The run is green and its first step prints `node: unfold-ci-1`, a `/proc/version`
    and `dmesg` from gVisor (`Starting gVisor...`). During and after it, `$K get nodes -l node.webgrip.io/pool=ci`
-   lists nothing, and `$K -n cluster-autoscaler get configmap cluster-autoscaler-status -o yaml`
+   lists only `unfold-ci-1`, and `$K -n cluster-autoscaler get configmap cluster-autoscaler-status -o yaml`
    shows the `ci` group at `ready=0` and no `ScaleUp` in progress.
-4. **A third concurrent job brings the overflow node.** Run `ci-smoke` three times within a minute.
-   Two pods start on `unfold-app-1`; the third is `Pending`, and `$K -n ci describe pod <it>`
+4. **A fifth concurrent job brings the overflow node.** With no other CI running, start `ci-smoke` five
+   times within a minute. Four pods start on `unfold-ci-1`; the fifth is `Pending`, never on `unfold-app-1`, and `$K -n ci describe pod <it>`
    shows the event `TriggeredScaleUp` naming group `ci`. Within about five minutes
-   `$K get nodes -l node.webgrip.io/pool=ci -L runtime.webgrip.io/gvisor` lists one `ci-<hex>` node,
+   `$K get nodes -l node.webgrip.io/pool=ci -L runtime.webgrip.io/gvisor` also lists one `ci-<hex>` node,
    `Ready`, with gVisor `true`; `$K describe node <it>` shows the taint `node.webgrip.io/pool=ci:NoSchedule`,
-   an `InternalIP` in `10.64.2.0/24` and a `ProviderID` of `hcloud://...`. The third pod runs there,
-   and that run's log prints `node: ci-<hex>` and gVisor in `dmesg`. All three runs are green.
+   an `InternalIP` in `10.64.2.0/24` and a `ProviderID` of `hcloud://...`. The fifth pod runs there,
+   and that run's log prints `node: ci-<hex>` and gVisor in `dmesg`. All five runs are green.
 5. **It leaves again.** About ten minutes after the last of them, the autoscaler's log says it
    removed the node, the Node disappears from `$K get nodes`, and the Hetzner cost dashboard no
    longer lists a server with role `autoscaled-worker`. `talosctl -n 10.64.0.11 etcd members` still
@@ -92,7 +93,7 @@ Merge order: the homelab policy commit (done), then the unfold-cluster pull requ
 | --- | --- |
 | Autoscaler pod `CreateContainerConfigError` | Its Secret is missing: the token is not seeded, or the apply that writes it has not run. `$K -n cluster-autoscaler get secret cluster-autoscaler-hcloud`. |
 | Autoscaler crash-loops at start | Its log. `subnet ip range ... is not part of network` means the apply that creates `10.64.2.0/24` has not run; `failed to get ssh key` or `network` means a wrong id or a token from another project. |
-| Third pod Pending, event `NotTriggerScaleUp` | The event names the predicate. A pod that selects or requires something the `ci` template lacks (another node label, more than a CPX42 holds) never scales up. |
+| Pod Pending, event `NotTriggerScaleUp` | The event names the predicate. A pod that selects or requires something the `ci` template lacks (another node label, more than a CPX42 holds) never scales up. |
 | Server created, never becomes a node | The server's console in Hetzner shows Talos; usually the private network (the API at `10.64.0.10`) or the user data. The autoscaler deletes it after `max-node-provision-time` (15 minutes) and retries with backoff. |
 | `rate_limit_exceeded` in its log | The project's budget is empty; see [hetzner-api-budget](hetzner-api-budget.md). The quote of the token is redacted only in diagnose reports, so rotate the autoscaler token if its log left the cluster. |
 

@@ -221,12 +221,47 @@ run "without_a_token_the_apply_writes_no_autoscaler_secret" {
   }
 }
 
-run "the_hub_worker_is_the_ci_baseline_under_gvisor" {
+run "every_ci_runner_runs_on_the_ci_pool_only" {
+  command = plan
+
+  assert {
+    condition     = length(fileset("${path.module}/../kubernetes/platform/ci-runners/app", "*scaledjob.yaml")) == 6
+    error_message = "the six runner ScaledJobs are the ones the next assertions read; a new pool is checked with them"
+  }
+
+  assert {
+    condition = alltrue([
+      for file in fileset("${path.module}/../kubernetes/platform/ci-runners/app", "*scaledjob.yaml") :
+      yamldecode(file("${path.module}/../kubernetes/platform/ci-runners/app/${file}")).spec.jobTargetRef.template.spec.nodeSelector == { "node.webgrip.io/pool" = "ci" }
+    ])
+    error_message = "every runner requires the ci pool: on the hub worker the sandboxed agents of staging preempt a runner in the middle of its job"
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for file in fileset("${path.module}/../kubernetes/platform/ci-runners/app", "*scaledjob.yaml") : [
+        for key, value in yamldecode(file("${path.module}/../kubernetes/platform/ci-runners/app/${file}")).spec.jobTargetRef.template.spec.nodeSelector :
+        lookup(local.autoscaler_cluster_config.nodeConfigs.ci.labels, key, "") == value
+      ]
+    ]))
+    error_message = "the autoscaler's ci template carries every label a runner selects; without one a pending runner never fits it and nothing scales up"
+  }
+
+  assert {
+    condition = alltrue([
+      for file in fileset("${path.module}/../kubernetes/platform/ci-runners/app", "*scaledjob.yaml") :
+      !can(yamldecode(file("${path.module}/../kubernetes/platform/ci-runners/app/${file}")).spec.jobTargetRef.template.spec.tolerations)
+    ])
+    error_message = "a runner adds no toleration of its own; the gvisor RuntimeClass tolerates the ci taint"
+  }
+}
+
+run "the_hub_worker_and_the_ci_pool_run_gvisor" {
   command = plan
 
   assert {
     condition     = var.worker_pools["unfold"].labels == tomap({ "node.webgrip.io/pool" = "unfold", "runtime.webgrip.io/gvisor" = "true" })
-    error_message = "unfold-app-1 carries the gVisor capability label the gvisor RuntimeClass selects, so the runner ScaledJob, which alone tolerates the unfold taint, runs its baseline CI jobs there"
+    error_message = "unfold-app-1 carries the gVisor capability label the gvisor RuntimeClass selects, so staging's sandboxed agents, which select the unfold pool, run there"
   }
 
   assert {
@@ -268,7 +303,7 @@ run "the_hub_worker_is_the_ci_baseline_under_gvisor" {
 
   assert {
     condition     = var.worker_pools["unfold"].node_count == 1 && var.worker_pools["ci"].node_count == 1 && var.worker_pools["ci"].server_type == "cpx42" && contains(var.autoscaled_worker_pools, "ci")
-    error_message = "the baseline is the one hub worker and one fixed CPX42 in the CI pool, which the autoscaler grows when CI overflows them"
+    error_message = "the baseline is one fixed CPX42 in the CI pool, which the autoscaler grows when CI overflows it"
   }
 }
 

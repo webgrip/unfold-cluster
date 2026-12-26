@@ -70,18 +70,18 @@ Each row gives one replica. "Pool" is where it runs today, then where it should 
 | hcloud-csi-controller | kube-system | cp | 1 | 20m / 96Mi | none / 256Mi |  | S0 | no requests, no limits (5 containers) | 68 MiB | no requests; BestEffort |
 | hcloud-cloud-controller-manager | kube-system | cp | 1 | 10m / 48Mi | none / 128Mi |  | S0 | 100m / 50Mi, no limit | 25 MiB, 1m | CPU request 100x use; no memory limit |
 | coredns | kube-system | cp | 2 | 50m / 64Mi | none / 170Mi |  | S0 | 100m / 70Mi, limit 170Mi | 20-21 MiB, 2-3m | both replicas on unfold-cp-2: needs topology spread |
-| flux-operator | flux-system | cp | 1 | 50m / 128Mi | none / 512Mi |  | S0 | 100m / 64Mi, limit 2 / 1Gi | 50-134 MiB | limit 8x observed |
-| source-controller | flux-system | cp | 1 | 50m / 96Mi | none / 512Mi |  | S0 | 50m / 64Mi, limit 1 / 1Gi | 35 MiB |  |
-| helm-controller | flux-system | cp | 1 | 50m / 128Mi | none / 1Gi |  | S0 | 100m / 64Mi, limit 1 / 1Gi | 20-93 MiB |  |
-| kustomize-controller | flux-system | cp | 1 | 50m / 96Mi | none / 512Mi |  | S0 | 100m / 64Mi, limit 1 / 1Gi | 21-43 MiB |  |
-| notification-controller | flux-system | cp | 1 | 10m / 48Mi | none / 256Mi |  | S0 | 100m / 64Mi, limit 1 / 1Gi | 25-35 MiB, 1m | Flux asks 450m CPU in total on 2-vCPU nodes while idle |
+| flux-operator | flux-system | cp → system | 1 | 50m / 128Mi | none / 512Mi |  | S0 | 100m / 64Mi, limit 2 / 1Gi | 50-134 MiB | limit 8x observed |
+| source-controller | flux-system | cp → system | 1 | 50m / 96Mi | none / 512Mi |  | S0 | 50m / 64Mi, limit 1 / 1Gi | 35 MiB |  |
+| helm-controller | flux-system | cp → system | 1 | 50m / 128Mi | none / 1Gi |  | S0 | 100m / 64Mi, limit 1 / 1Gi | 20-93 MiB |  |
+| kustomize-controller | flux-system | cp → system | 1 | 50m / 96Mi | none / 512Mi |  | S0 | 100m / 64Mi, limit 1 / 1Gi | 21-43 MiB |  |
+| notification-controller | flux-system | cp → system | 1 | 10m / 48Mi | none / 256Mi |  | S0 | 100m / 64Mi, limit 1 / 1Gi | 25-35 MiB, 1m | Flux asks 450m CPU in total on 2-vCPU nodes while idle |
 | external-secrets | external-secrets | cp | 1 | 20m / 96Mi | none / 256Mi |  | S0 | 20m / 96Mi, limit 256Mi | 30-33 MiB |  |
 | external-secrets-webhook | external-secrets | cp | 2 | 10m / 48Mi | none / 128Mi |  | S0 | 10m / 48Mi, limit 128Mi | 27-28 MiB |  |
 | external-secrets-cert-controller | external-secrets | cp | 1 | 10m / 48Mi | none / 128Mi |  | S0 | 10m / 48Mi, limit 128Mi | 37-60 MiB |  |
 | cert-manager | cert-manager | cp → system | 1 | 10m / 64Mi | none / 256Mi |  | S0 | 10m / 64Mi, limit 256Mi | 26 MiB |  |
 | cert-manager-cainjector | cert-manager | cp → system | 1 | 10m / 64Mi | none / 256Mi |  | S0 | 10m / 64Mi, limit 256Mi | 59 MiB; homelab 110 MiB |  |
 | cert-manager-webhook | cert-manager | cp → system | 1 | 10m / 32Mi | none / 128Mi |  | S0 | 10m / 32Mi, limit 128Mi | 22 MiB |  |
-| kyverno-admission-controller | kyverno | cp | 2 | 100m / 192Mi | none / 512Mi |  | S0 | 100m / 192Mi, limit 512Mi | 57-67 MiB; homelab 930-970 MiB with its larger policy set |  |
+| kyverno-admission-controller | kyverno | cp → system, unfold | 2 | 100m / 192Mi | none / 512Mi |  | S0 | 100m / 192Mi, limit 512Mi | 57-67 MiB; homelab 930-970 MiB with its larger policy set |  |
 | cluster-autoscaler | cluster-autoscaler | cp → system | 1 | 20m / 128Mi | none / 512Mi |  | S0 | 20m / 128Mi, limit 512Mi | not running: Secret cluster-autoscaler-hcloud missing until the infra apply |  |
 | etcd-backup (CronJob, 6-hourly) | etcd-backup | cp | 1 | 50m / 128Mi | none / 512Mi |  | S0 | 50m / 128Mi, limit 512Mi | short-lived |  |
 | keda-operator | keda | cp → system | 1 | 50m / 192Mi | none / 512Mi |  | S0 | 50m / 128Mi, limit 1 / 512Mi | Pending live; homelab peak 211 MiB, p99 33m | request below the homelab's working set; moves off the control planes at S1 |
@@ -97,7 +97,7 @@ Each row gives one replica. "Pool" is where it runs today, then where it should 
 | trivy-server | trivy-system | unfold → system | 1 | 50m / 256Mi | 1 / 1.5Gi |  | S0 | 50m / 256Mi, limit 1 / 1.5Gi | 27 MiB idle; homelab 129 MiB |  |
 | trivy scan job (one at a time) | trivy-system | unfold → system | 1 | 100m / 256Mi | none / 1Gi |  | S0 | set by the operator, sizeLimit by trivy-scan-job-defaults | 256 MiB to 1 GiB |  |
 | trivy-report-shipper | trivy-system | unfold → system | 1 | 10m / 48Mi | none / 256Mi |  | S0 | 10m / 48Mi, limit 256Mi | 18 MiB |  |
-| gvisor-probe / kata-probe (CronJobs) | sandbox-probes | metal | 1 | 10m / 16Mi | none / 64Mi |  | S0 | 10m / 16Mi, limit 64Mi | Pending until a node with runtime.webgrip.io/kvm exists |  |
+| gvisor-probe / kata-probe (CronJobs) | sandbox-probes | metal | 1 | 10m / 16Mi | none / 64Mi |  | S0 | 10m / 16Mi, limit 64Mi | suspended until a node with runtime.webgrip.io/kvm exists |  |
 | runtime-security canary (CronJob) | runtime-security-canary | unfold → system | 1 | 10m / 16Mi | none / 64Mi |  | S0 | repo | short-lived |  |
 | forgejo-runner job (runner + rootless BuildKit, gvisor) | ci | unfold → ci | 1 | 1550m / 3136Mi | none / 8Gi |  | S0 | runner 1 / 2Gi, buildkitd 500m / 1Gi, two init sidecars; limits 4Gi + 4Gi; overhead 50m / 64Mi | no run yet in production |  |
 | alloy agent | observability | every node | per node | 30m / 128Mi | none / 384Mi |  | S1 | coming | homelab alloy-agent 181-381 MiB with 228 pods; 77m mean |  |
@@ -158,7 +158,7 @@ At S3, losing one CPX32 leaves 14 GiB for 13.2 GiB of requests. It fits only bec
 
 | Pool | Server | Nodes | Label and taint | Tailnet tag | Carries |
 | --- | --- | --- | --- | --- | --- |
-| `cp` | CX23 (CPX22 replaces a lost one while CX is sold out) | 3, fixed | `node-role.kubernetes.io/control-plane:NoSchedule` (Talos) | `tag:cp` | etcd, the API server, controller manager and scheduler; the recovery set: Flux, cilium-operator, the cloud controller, the CSI controller, CoreDNS, the External Secrets controller, the Kyverno admission controller; the etcd backup |
+| `cp` | CX23 (CPX22 replaces a lost one while CX is sold out) | 3, fixed | `node-role.kubernetes.io/control-plane:NoSchedule` (Talos) | `tag:cp` | etcd, the API server, controller manager and scheduler; the recovery set: cilium-operator, the cloud controller, the CSI controller, CoreDNS, the External Secrets controller; the etcd backup. Flux and the Kyverno admission controller fall back to it when no worker has room |
 | `system` | CPX32, 4 vCPU and 8 GB, fsn1 | 1, fixed, S1 to S2 | `node.webgrip.io/pool=system`, taint `system:NoSchedule` | `tag:system`: 8427, and 9150 for KEDA | observability (Alloy gateway, vmsingle, vlsingle, VictoriaTraces, vmalert, Alertmanager, Grafana, kube-state-metrics), KEDA, the CNPG operator and barman plugin, cert-manager, the cluster-autoscaler, Zot, Trivy, the Kyverno reports controller, hubble-relay, the package cache |
 | `unfold` (hub) | CX33, then + 2 × CPX32 | 1 through S2, 3 from S3 | `node.webgrip.io/pool=unfold`, taint `unfold:NoSchedule` | `tag:hub` | Unfold, ploegd, ploeg-mcp, the agent-sandbox controller, cloudflared, LiteLLM and Valkey, `ploeg-db`, `litellm-db`; from S3 OpenBao and NATS, and the system pool's workloads |
 | `ci` | CPX42, nbg1 | 0 to 1, autoscaled | `node.webgrip.io/pool=ci`, `runtime.webgrip.io/gvisor=true`, taint `ci:NoSchedule` | none (private network only, ADR 0004) | CI jobs under `gvisor` |

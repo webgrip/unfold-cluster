@@ -6,6 +6,13 @@ local.file_match "pod_logs" {
 		container  = "zot",
 		node       = "unfold-app-1",
 		app        = "zot",
+	}, {
+		"__path__" = sys.env("FIXTURE_DIR") + "/pod-alloy-metrics.log",
+		namespace  = "observability",
+		pod        = "alloy-metrics-0",
+		container  = "alloy",
+		node       = "unfold-system-1",
+		app        = "alloy-metrics",
 	}]
 }
 

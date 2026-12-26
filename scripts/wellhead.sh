@@ -9,11 +9,11 @@ wellhead -- <arguments> calls this. Runbook: docs/runbooks/external-secrets.md.
 Needs curl, tar and sha256sum or shasum."
 
 # renovate: datasource=github-releases depName=wellhead-dev/wellhead
-readonly wellhead_version="v0.1.0"
-readonly wellhead_sha256_linux_amd64="43f8a9f20d9e3cb1411125ca7b6ac627a478e34f5d11f5bda2a3eb36543b1a08"
-readonly wellhead_sha256_linux_arm64="d42cc8b2903534a3b9de794dc7a7ded1be97b6fe0153de885e962d2a85598467"
-readonly wellhead_sha256_darwin_amd64="2cc48ab86d91cb78c7e3681f32065c1179e2a883fd9aa19a939e059bf7d4551b"
-readonly wellhead_sha256_darwin_arm64="d1ee0b2faeb4a21107faa71549bd5b595c6a58eeb31977d33789c02b8a69c00f"
+readonly wellhead_version="v0.4.1"
+readonly wellhead_sha256_linux_amd64="20e7091cef51bfe228e897243d341c96b02eb466ce0508c7b2c7dd80a843a2b1"
+readonly wellhead_sha256_linux_arm64="7d1adcf8a88b75521a71d3e3bec3f24ed5f2d96f7abe9d57dd67a3d906529269"
+readonly wellhead_sha256_darwin_amd64="3b881c1a5afae0fa35129a077a37b3492bd16e63d8f2d4b636aa80536e9c83fb"
+readonly wellhead_sha256_darwin_arm64="0ab1607ebc97a6fed8c38d388113071bf6abe0002b9e14469eaf6807a8742d55"
 
 case "${1:-}" in
   "" | -h | --help) echo "${usage}"; [ -n "${1:-}" ] && exit 0; exit 2 ;;
