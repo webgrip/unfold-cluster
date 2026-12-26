@@ -36,28 +36,8 @@ spec:
         enableServiceLinks: false
         terminationGracePeriodSeconds: 30
         priorityClassName: ci-runner
-        tolerations:
-          - key: node.webgrip.io/pool
-            operator: Equal
-            value: unfold
-            effect: NoSchedule
-        affinity:
-          nodeAffinity:
-            preferredDuringSchedulingIgnoredDuringExecution:
-              - weight: 100
-                preference:
-                  matchExpressions:
-                    - key: node.webgrip.io/pool
-                      operator: In
-                      values:
-                        - ci
-              - weight: 50
-                preference:
-                  matchExpressions:
-                    - key: node.webgrip.io/pool
-                      operator: In
-                      values:
-                        - unfold
+        nodeSelector:
+          node.webgrip.io/pool: ci
         securityContext:
           runAsNonRoot: true
           runAsUser: 1000
