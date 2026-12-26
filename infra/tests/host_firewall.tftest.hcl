@@ -158,7 +158,7 @@ run "the_firewall_opens_exactly_the_ports_the_nodes_listen_on_for_others" {
   assert {
     condition = alltrue([
       for rule in concat(local.host_firewall_rules.control_plane, local.host_firewall_rules.worker) :
-      rule.sources == [local.pod_subnet] if contains(["node-metrics", "etcd-metrics"], rule.name)
+      rule.sources == [local.network_range, local.pod_subnet] if contains(["node-metrics", "etcd-metrics"], rule.name)
     ])
     error_message = "the metrics ports answer the scraper, which runs as a pod, and nothing else"
   }

@@ -15,8 +15,10 @@ Every node runs Talos's ingress firewall: `NetworkDefaultActionConfig` with `ing
 | `cilium-wireguard-ingress` | 51871/udp | all | private network | Cilium's pod-traffic encryption |
 | `cilium-health-ingress` | 4240/tcp | all | private network | Cilium's node-to-node health probes |
 | `hubble-peer-ingress` | 4244/tcp | all | private network, pod network | Hubble Relay |
-| `node-metrics-ingress` | 9100, 9598, 9962-9963, 9965, 2112/tcp | all | pod network | alloy-metrics in `observability` scraping node-exporter, alloy-logs, the Cilium agent and operator, Hubble and Tetragon ([observability](../observability.md)) |
-| `etcd-metrics-ingress` | 2383/tcp | control planes | pod network | alloy-metrics scraping etcd |
+| `node-metrics-ingress` | 9100, 9598, 9962-9963, 9965, 2112/tcp | all | private network, pod network | alloy-metrics in `observability` scraping node-exporter, alloy-logs, the Cilium agent and operator, Hubble and Tetragon ([observability](../observability.md)) |
+| `etcd-metrics-ingress` | 2383/tcp | control planes | private network, pod network | alloy-metrics scraping etcd |
+
+A pod that connects to another node arrives there with the address of its own node, because Cilium masquerades it. A rule that names only the pod network therefore admits a scrape of the same node and drops every other one; until 2026-12-26 that hid the metrics of every node but the one alloy-metrics runs on.
 
 Talos accepts some traffic without a rule. In `block` mode it accepts:
 

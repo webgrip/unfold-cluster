@@ -160,3 +160,32 @@ tests:
       - eval_time: 40m
         alertname: UnfoldAlertNotificationsFailing
         exp_alerts: []
+
+  - interval: 1h
+    input_series:
+      - series: 'up{cluster="unfold",job="apiserver"}'
+        values: "1x5 _x300"
+    alert_rule_test:
+      - eval_time: 240h
+        alertname: UnfoldMetricsAbsent
+        exp_alerts:
+          - exp_labels: {severity: critical, cluster: unfold, team: platform, job: apiserver}
+
+  - interval: 1m
+    input_series:
+      - series: 'up{cluster="unfold",job="node-exporter",node="unfold-cp-1"}'
+        values: "0x90"
+      - series: 'up{cluster="unfold",job="node-exporter",node="unfold-system-1"}'
+        values: "1x90"
+      - series: 'up{cluster="unfold",job="kubelet",node="unfold-cp-1"}'
+        values: "1x90"
+      - series: 'up{cluster="unfold",job="etcd",node="unfold-cp-1"}'
+        values: "0x90"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: UnfoldScrapeTargetDown
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: UnfoldScrapeTargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: unfold, team: platform, job: node-exporter}

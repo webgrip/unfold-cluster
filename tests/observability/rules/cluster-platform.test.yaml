@@ -320,3 +320,41 @@ tests:
         alertname: UnfoldAPIServerCollectingGarbage
         exp_alerts:
           - exp_labels: {severity: warning, cluster: unfold, team: platform, job: apiserver, instance: "10.64.0.11:6443"}
+
+  - interval: 1m
+    input_series:
+      - series: 'container_cpu_usage_seconds_total{cluster="unfold",job="cadvisor",id="/",node="unfold-cp-1"}'
+        values: "0+117x120"
+      - series: 'container_cpu_usage_seconds_total{cluster="unfold",job="cadvisor",id="/",node="unfold-ci-1"}'
+        values: "0+117x120"
+      - series: 'container_cpu_usage_seconds_total{cluster="unfold",job="cadvisor",id="/",node="unfold-cp-2"}'
+        values: "0+30x120"
+      - series: 'kube_node_status_capacity{cluster="unfold",resource="cpu",node="unfold-cp-1"}'
+        values: "2x120"
+      - series: 'kube_node_status_capacity{cluster="unfold",resource="cpu",node="unfold-ci-1"}'
+        values: "2x120"
+      - series: 'kube_node_status_capacity{cluster="unfold",resource="cpu",node="unfold-cp-2"}'
+        values: "2x120"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: UnfoldNodeCPUSaturated
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: UnfoldNodeCPUSaturated
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: unfold, team: platform, node: unfold-cp-1}
+
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{cluster="unfold",namespace="keda",pod="keda-operator-1",container="keda-operator"}'
+        values: "600x30 601x30 602x30 603x30 604x30 605x60"
+      - series: 'kube_pod_container_status_restarts_total{cluster="unfold",namespace="flux-system",pod="helm-controller-1",container="manager"}'
+        values: "0x30 1x30 2x30 3x120"
+    alert_rule_test:
+      - eval_time: 130m
+        alertname: UnfoldContainerRestarting
+        exp_alerts: []
+      - eval_time: 200m
+        alertname: UnfoldContainerRestarting
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: unfold, team: platform, namespace: keda, pod: keda-operator-1, container: keda-operator}
