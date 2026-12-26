@@ -30,7 +30,7 @@ groups:
           team: platform
         annotations:
           summary: "Unfold collects metrics but none from etcd"
-          description: "etcd serves metrics on port 2383 of each control plane (infra/metrics-ports.tf). Without them the etcd alerts below cannot fire."
+          description: "etcd serves metrics on port 2383 of each control plane (listen-metrics-urls in infra/talos.tf), and Talos 1.14 only starts it with a changed setting at the next reboot of the node. Without them the etcd alerts below cannot fire."
       - alert: UnfoldLogShipperDropping
         expr: sum by (node, component_id) (increase(loki_write_dropped_entries_total{cluster="unfold",component_id=~"loki.write.(logs|audit)"}[15m])) > 0
         for: 0m

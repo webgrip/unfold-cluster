@@ -79,6 +79,9 @@ locals {
       cluster = {
         etcd = {
           advertisedSubnets = [local.network_range]
+          extraArgs = {
+            "listen-metrics-urls" = "http://0.0.0.0:${local.etcd_metrics_port}"
+          }
         }
         inlineManifests = local.inline_manifests
       }

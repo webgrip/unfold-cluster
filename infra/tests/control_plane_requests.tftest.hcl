@@ -127,3 +127,15 @@ run "the_api_server_controller_manager_and_scheduler_request_what_they_use" {
     error_message = "eviction starts at 500 MiB available for 30s and is forced at 300 MiB; the disk and inode thresholds are stated too, because a kubelet given evictionHard without them drops their defaults"
   }
 }
+
+run "etcd_serves_its_metrics_on_the_port_the_firewall_opens" {
+  command = plan
+
+  assert {
+    condition = anytrue([
+      for patch in local.control_plane_patches :
+      try(yamldecode(patch).cluster.etcd.extraArgs["listen-metrics-urls"], "") == "http://0.0.0.0:2383"
+    ])
+    error_message = "etcd must serve metrics on port 2383, the port host-firewall.tf admits and alloy-metrics scrapes"
+  }
+}
