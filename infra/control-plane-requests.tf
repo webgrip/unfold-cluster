@@ -6,7 +6,7 @@ locals {
   }
 
   control_plane_component_env = {
-    KubeAPIServerConfig = { GOMEMLIMIT = "1400MiB" }
+    KubeAPIServerConfig = { GOMEMLIMIT = "1600MiB" }
   }
 
   control_plane_component_requests_patches = [

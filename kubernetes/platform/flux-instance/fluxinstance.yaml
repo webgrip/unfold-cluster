@@ -30,13 +30,35 @@ spec:
           - op: add
             path: /spec/template/spec/tolerations
             value:
+              - key: node.webgrip.io/pool
+                operator: Equal
+                value: system
+                effect: NoSchedule
               - key: node-role.kubernetes.io/control-plane
                 operator: Exists
                 effect: NoSchedule
           - op: add
-            path: /spec/template/spec/nodeSelector
+            path: /spec/template/spec/affinity
             value:
-              node-role.kubernetes.io/control-plane: ""
+              nodeAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  nodeSelectorTerms:
+                    - matchExpressions:
+                        - key: node.webgrip.io/pool
+                          operator: In
+                          values:
+                            - system
+                    - matchExpressions:
+                        - key: node-role.kubernetes.io/control-plane
+                          operator: Exists
+                preferredDuringSchedulingIgnoredDuringExecution:
+                  - weight: 100
+                    preference:
+                      matchExpressions:
+                        - key: node.webgrip.io/pool
+                          operator: In
+                          values:
+                            - system
       - target:
           kind: Deployment
           name: source-controller

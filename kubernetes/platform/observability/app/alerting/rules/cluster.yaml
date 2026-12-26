@@ -114,6 +114,16 @@ groups:
         annotations:
           summary: "{{ $value }} Unfold API server(s) do not answer"
           description: "At least one control plane's API server has failed its scrape for 15 minutes."
+      - alert: UnfoldAPIServerCollectingGarbage
+        expr: rate(go_cpu_classes_gc_total_cpu_seconds_total{cluster="unfold",job="apiserver"}[10m]) > 0.8
+        for: 30m
+        labels:
+          severity: warning
+          cluster: unfold
+          team: platform
+        annotations:
+          summary: "The Unfold API server on {{ $labels.instance }} spends {{ $value | humanize }} CPU cores on garbage collection"
+          description: "Its live heap has come too close to GOMEMLIMIT (infra/control-plane-requests.tf), so the collector runs almost without pause and takes the CPU the control plane needs. Leader elections then time out, and controllers such as the cluster-autoscaler restart. Give the control planes less to carry or more memory; see docs/adr/0013-control-planes-stay-small-and-a-system-pool-carries-the-platform.md, 2026-12-26."
       - alert: UnfoldEtcdNoLeader
         expr: etcd_server_has_leader{cluster="unfold"} == 0
         for: 1m
